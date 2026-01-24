@@ -1,6 +1,6 @@
 """WebSocket 消息协议定义"""
 
-from typing import TypedDict, Optional, Any, Literal
+import typing
 from enum import Enum
 
 
@@ -34,32 +34,32 @@ class ErrorCode(str, Enum):
 
 
 # ========== 消息结构定义 ==========
-class SubscribePayload(TypedDict):
+class SubscribePayload(typing.TypedDict):
     """subscribe消息的payload"""
     conversation_uid: str
 
 
-class ChatSendPayload(TypedDict, total=False):
+class ChatSendPayload(typing.TypedDict, total=False):
     """chat.send消息的payload"""
     conversation_uid: str
     message: str
-    scope: Optional[dict]
-    resource_ids: Optional[list[str]]
-    agent_id: Optional[str]
+    scope: typing.Optional[dict]
+    resource_ids: typing.Optional[list[str]]
+    agent_id: typing.Optional[str]
 
 
-class ChatResumePayload(TypedDict):
+class ChatResumePayload(typing.TypedDict):
     """chat.resume消息的payload"""
     conversation_uid: str
     message: str
 
 
-class ErrorPayload(TypedDict, total=False):
+class ErrorPayload(typing.TypedDict, total=False):
     """error消息的payload"""
     code: str
     message: str
-    ref_type: Optional[str]
-    ref_id: Optional[str]
+    ref_type: typing.Optional[str]
+    ref_id: typing.Optional[str]
 
 
 # ========== 消息构建辅助函数 ==========
@@ -92,10 +92,10 @@ def build_pong_message() -> dict:
 
 
 def build_error_message(
-    code: ErrorCode | str, 
-    message: str, 
-    ref_type: Optional[str] = None,
-    ref_id: Optional[str] = None
+        code: ErrorCode | str,
+        message: str,
+        ref_type: typing.Optional[str] = None,
+        ref_id: typing.Optional[str] = None
 ) -> dict:
     """构建error消息"""
     payload: ErrorPayload = {
@@ -106,7 +106,7 @@ def build_error_message(
         payload["ref_type"] = ref_type
     if ref_id:
         payload["ref_id"] = ref_id
-    
+
     return {
         "type": ServerMessageType.ERROR.value,
         "payload": payload

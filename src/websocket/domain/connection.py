@@ -70,28 +70,4 @@ class Connection:
     def is_subscribed_to(self, conversation_uid: str) -> bool:
         """检查是否订阅了指定会话"""
         return self.subscription == conversation_uid
-    
-    def to_dict(self) -> dict:
-        """转换为字典（用于Redis存储）"""
-        return {
-            "connection_id": self.connection_id,
-            "user_id": self.user_id,
-            "device_id": self.device_id or "",
-            "state": self.state.value,
-            "subscription": self.subscription or "",
-            "created_at": str(self.created_at),
-            "last_heartbeat": str(self.last_heartbeat),
-        }
-    
-    @classmethod
-    def from_dict(cls, data: dict) -> "Connection":
-        """从字典创建（用于Redis恢复）"""
-        return cls(
-            connection_id=data["connection_id"],
-            user_id=int(data["user_id"]),
-            device_id=data.get("device_id") or None,
-            state=ConnectionState(data.get("state", "connected")),
-            subscription=data.get("subscription") or None,
-            created_at=float(data.get("created_at", time.time())),
-            last_heartbeat=float(data.get("last_heartbeat", time.time())),
-        )
+

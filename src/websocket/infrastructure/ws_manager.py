@@ -7,24 +7,22 @@ from typing import Dict, Optional, Set, Any
 from fastapi import WebSocket, WebSocketDisconnect
 
 from src.websocket.domain import Connection, ConnectionState
-from src.websocket.infrastructure.redis_store import ConnectionStore
 from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 
 class WebSocketManager:
-    """WebSocket连接管理器
+    """WebSocket连接管理器 - 纯内存实现
     
     负责：
-    1. 管理所有活跃的WebSocket连接
+    1. 管理所有活跃的WebSocket连接（内存存储）
     2. 处理连接的订阅/取消订阅
     3. 向指定会话或用户广播消息
     4. 心跳检测和超时清理
     """
 
-    def __init__(self, store: ConnectionStore):
-        self._store = store
+    def __init__(self):
         # 内存中的活跃连接：connection_id -> (WebSocket, Connection)
         self._connections: Dict[str, tuple[WebSocket, Connection]] = {}
         # 会话订阅索引：conversation_uid -> Set[connection_id]
@@ -61,9 +59,6 @@ class WebSocketManager:
             self._user_connections[user_id] = set()
         self._user_connections[user_id].add(connection_id)
 
-        # 持久化到Redis
-        await self._store.save_connection(conn)
-
         logger.info(f"WebSocket连接建立 | conn_id: {connection_id}, user_id: {user_id}")
 
         return conn
@@ -91,9 +86,6 @@ class WebSocketManager:
         # 从内存移除
         del self._connections[connection_id]
 
-        # 从Redis移除
-        await self._store.remove_connection(conn)
-
         logger.info(f"WebSocket连接断开 | conn_id: {connection_id}")
 
     async def subscribe(self, connection_id: str, conversation_uid: str) -> Optional[str]:
@@ -117,9 +109,6 @@ class WebSocketManager:
             await self._remove_subscription(connection_id, old_subscription)
         await self._add_subscription(connection_id, conversation_uid)
 
-        # 更新Redis
-        await self._store.update_subscription(connection_id, conversation_uid, old_subscription)
-
         logger.info(f"订阅会话 | conn_id: {connection_id}, conv: {conversation_uid}, old: {old_subscription}")
 
         return old_subscription
@@ -134,7 +123,6 @@ class WebSocketManager:
 
         if old_subscription:
             await self._remove_subscription(connection_id, old_subscription)
-            await self._store.update_subscription(connection_id, None, old_subscription)
 
         return old_subscription
 
@@ -226,7 +214,6 @@ class WebSocketManager:
 
         _, conn = self._connections[connection_id]
         conn.update_heartbeat()
-        await self._store.update_heartbeat(connection_id)
 
     async def cleanup_timeout_connections(self, timeout_seconds: float = 45.0) -> int:
         """清理超时连接

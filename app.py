@@ -15,11 +15,8 @@ from src.tools.api import router as tools_router
 from src.usage.api import router as usage_router
 from src.websocket.api import router as websocket_router
 
-from src._interfaces.api.dependencies import (
-    get_event_persistence_service,
-    get_storage,
-    get_websocket_services,
-)
+from src._interfaces.api.dependencies import get_websocket_services
+from src.event import persistence_subscriber
 from src._shared.kernel.responses import error_response
 from src._shared.kernel.error_codes import get_http_status
 from src._shared.kernel.exceptions import BaseAppException
@@ -49,27 +46,22 @@ async def lifespan(app: FastAPI):
     init_db()
     logger.info("数据库初始化完成")
 
-    # 初始化事件持久化服务
-    get_event_persistence_service()
-    logger.info("事件持久化服务已初始化")
+    # 初始化事件订阅者
+    persistence_subscriber.start()
+    logger.info("事件持久化订阅者已启动")
 
-    # 初始化对象存储和模型客户端
-    storage = get_storage()
-    logger.info(f"对象存储已初始化: {settings.storage_type}")
-
-    from src.llm import get_model_client
-    get_model_client(storage=storage)
-    logger.info("模型客户端已初始化")
-
-    # 初始化 WebSocket 服务并启动清理任务
-    connection_service, _, _ = get_websocket_services()
-    connection_service.start_cleanup_task()
-    logger.info("WebSocket 服务已初始化")
+    # 初始化 WebSocket 服务
+    connection_service, message_router, ws_subscriber = get_websocket_services()
+    
+    # 注册事件总线订阅者
+    from src.event import event_bus
+    event_bus.register_subscriber(ws_subscriber)
+    
+    logger.info("WebSocket 服务已启动")
 
     yield
 
     # 停止 WebSocket 清理任务
-    connection_service.stop_cleanup_task()
     logger.info("WebSocket 服务已关闭")
 
 

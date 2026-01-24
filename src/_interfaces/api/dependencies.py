@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from redis.asyncio import Redis
 
 from src.conversation import ConversationService
-from src.event import EventPersistenceService, EventQueryService
+from src.event import EventService, event_service
 from src._infrastructure.persistence import get_async_session
 from src.task import TaskApplicationService
 from src.task.infrastructure import TaskRepositoryImpl
@@ -55,9 +55,9 @@ def get_memory_service() -> MemoryApplicationService:
     return MemoryApplicationService(embedding_store=adapter, llm_model=settings.llm_model)
 
 
-@lru_cache()
-def get_event_persistence_service() -> EventPersistenceService:
-    return EventPersistenceService()
+def get_event_service() -> EventService:
+    """获取事件服务（全局单例）"""
+    return event_service
 
 
 @lru_cache()
@@ -143,8 +143,9 @@ def get_speech_service() -> SpeechService:
     return SpeechService()
 
 
-async def get_event_query_service(db: AsyncSession = Depends(get_async_session)) -> EventQueryService:
-    return EventQueryService(db=db)
+async def get_event_service_with_db(db: AsyncSession = Depends(get_async_session)) -> EventService:
+    """获取带数据库会话的事件服务（用于查询）"""
+    return event_service
 
 
 async def get_kb_service(db: AsyncSession = Depends(get_async_session)):
@@ -153,9 +154,7 @@ async def get_kb_service(db: AsyncSession = Depends(get_async_session)):
     from src.knowledge.infrastructure.persistence import KnowledgeBaseRepo, DocumentRepo
     from src.knowledge.infrastructure.engine.pipeline import IngestionPipeline
 
-    settings = get_settings()
     vector_store = get_vector_store()
-
     kb_repo = KnowledgeBaseRepo(db)
     doc_repo = DocumentRepo(db)
     pipeline = IngestionPipeline(vector_store=vector_store)
@@ -193,39 +192,13 @@ def get_chat_service(
         agent_factory=agent_factory,
         task_service=get_task_application_service(),
         conversation_service=get_conversation_service(),
-        event_service=get_event_persistence_service(),
         resource_service=resource_service,
         memory_service=get_memory_service(),
     )
 
 
-# ========== WebSocket 依赖 ==========
-
-@lru_cache()
-def get_websocket_services():
-    """获取WebSocket服务（进程级单例）
-
-    Returns:
-        (ConnectionService, MessageRouter, EventBridge) 元组
-    """
-    from src.websocket.infrastructure import WebSocketManager, ConnectionStore, EventBridge
-    from src.websocket.application import ConnectionService, MessageRouter
-
-    redis = get_redis()
-    store = ConnectionStore(redis)
-    ws_manager = WebSocketManager(store)
-    event_bridge = EventBridge(ws_manager)
-    connection_service = ConnectionService(ws_manager, event_bridge)
-
-    # 直接注入 chat_service
-    chat_service = get_chat_service_for_websocket()
-    message_router = MessageRouter(connection_service, chat_service=chat_service)
-
-    return connection_service, message_router, event_bridge
-
-
 def get_chat_service_for_websocket():
-    """获取用于WebSocket的ChatService（无资源服务依赖版本）"""
+    """获取用于WebSocket的ChatService"""
     from src.chat import ChatService
 
     agent_factory = get_agent_factory()
@@ -234,7 +207,40 @@ def get_chat_service_for_websocket():
         agent_factory=agent_factory,
         task_service=get_task_application_service(),
         conversation_service=get_conversation_service(),
-        event_service=get_event_persistence_service(),
         resource_service=None,
         memory_service=get_memory_service(),
     )
+
+
+# ========== WebSocket 依赖 ==========
+
+@lru_cache()
+def get_websocket_handler() -> "WebSocketHandler":
+    """获取WebSocket处理器（进程级单例）
+    
+    返回：
+        WebSocketHandler 实例
+    """
+    from src.websocket.application import WebSocketHandler
+    from src.websocket.infrastructure import WebSocketManager
+
+    ws_manager = WebSocketManager()
+    chat_service = get_chat_service_for_websocket()
+    handler = WebSocketHandler(ws_manager, chat_service=chat_service)
+
+    return handler
+
+
+def get_websocket_services():
+    """获取WebSocket服务（已弃用，用于兼容）
+    
+    注：该函数已移至 get_websocket_handler()，此函数仅保留用于兼容 app.py
+    """
+    from src.websocket.application import WebSocketHandler
+    from src.websocket.infrastructure import WebSocketSubscriber, WebSocketManager
+
+    handler = get_websocket_handler()
+    ws_manager = WebSocketManager()
+    ws_subscriber = WebSocketSubscriber(ws_manager)
+
+    return handler, handler, ws_subscriber
