@@ -2,9 +2,9 @@
 from datetime import datetime
 from typing import Optional
 
-from src._infrastructure.persistence import async_session
+from src._infrastructure.database import async_session
 from src.usage.infrastructure.persistence.models import LLMUsage
-from src.llm.domain.base import TokenUsage
+from src._shared.domain import TokenUsage
 from src.usage.infrastructure import UsageRepo
 from src._shared.utils.logger import get_logger
 
@@ -21,12 +21,12 @@ class UsageService:
             usage: TokenUsage,
             task_id: str | None = None,
             iteration: int | None = None,
-            scene: str = "agent"
+            scene: str = "agent_core"
     ) -> None:
         """记录 LLM token 消耗
         
         Args:
-            scene: 调用场景 - agent(主循环), summary(摘要/压缩)
+            scene: 调用场景 - agent_core(主循环), summary(摘要/压缩)
         """
         try:
             async with async_session() as db:

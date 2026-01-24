@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from typing import Sequence
 
-from src._infrastructure.persistence import async_session
-from src._infrastructure.persistence.models import Conversation, Message
-from src.llm.domain.messages import ChatMessage, ToolCall
+from src._infrastructure.database import async_session
+from src.conversation.infrastructure.persistence.models import Conversation, Message
+from src._shared.domain import ChatMessage, ToolCall
 from src._shared.utils.logger import get_logger
 
 from src.conversation.infrastructure import ConversationRepo, MessageRepo
@@ -135,7 +135,7 @@ class ConversationService:
                 message_objects.append(message_obj)
 
             result = await msg_repo.create_batch(message_objects)
-            logger.debug(f"批量保存消息 | conversation_uid: {conversation_uid}, count: {len(result)}")
+            logger.info(f"批量保存消息 | conversation_uid: {conversation_uid}, count: {len(result)}")
             return result
 
     async def load_history(

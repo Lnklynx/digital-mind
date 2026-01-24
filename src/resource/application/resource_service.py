@@ -1,15 +1,33 @@
+"""资源服务 - 资源元数据管理
+
+负责资源元数据的 CRUD，存储实现委托给 ObjectStorage。
+"""
+
 import base64
 
-from src.resource.infrastructure.persistence.models import Resource, ResourceType, StorageType
-from src.resource.infrastructure.persistence.resource_repo import ResourceRepo
-from src.resource.infrastructure.storage import MinIOStorage, OSSStorage
 from src._infrastructure.config import get_settings
+from src._infrastructure.storage import MinIOStorage, ObjectStorage, OSSStorage
+from src.resource.infrastructure.persistence.models import (
+    Resource,
+    ResourceType,
+    StorageType,
+)
+from src.resource.infrastructure.persistence.resource_repo import ResourceRepo
 
 
 class ResourceService:
-    def __init__(self, minio_storage: MinIOStorage | None = None, oss_storage: OSSStorage | None = None, repo: ResourceRepo = None):
-        """
-        初始化资源服务
+    """资源服务
+
+    负责资源元数据管理，存储操作委托给 ObjectStorage 实现。
+    """
+
+    def __init__(
+        self,
+        minio_storage: MinIOStorage | None = None,
+        oss_storage: OSSStorage | None = None,
+        repo: ResourceRepo = None,
+    ):
+        """初始化资源服务
 
         Args:
             minio_storage: MinIO 存储实例
@@ -21,11 +39,10 @@ class ResourceService:
         self.repo = repo
         self.settings = get_settings()
 
-    def _get_storage(self, storage_type: StorageType | None = None):
+    def _get_storage(self, storage_type: StorageType | None = None) -> ObjectStorage:
         """根据存储类型获取对应的存储实例"""
         if storage_type is None:
-            # 使用配置的默认存储类型
-            storage_type = StorageType.OSS if self.settings.storage_type == "oss" else StorageType.MINIO
+            storage_type = self._get_current_storage_type()
 
         if storage_type == StorageType.OSS:
             if self.oss_storage is None:
@@ -38,10 +55,16 @@ class ResourceService:
 
     def _get_current_storage_type(self) -> StorageType:
         """获取当前配置的存储类型"""
-        return StorageType.OSS if self.settings.storage_type == "oss" else StorageType.MINIO
+        return (
+            StorageType.OSS
+            if self.settings.storage_type == "oss"
+            else StorageType.MINIO
+        )
 
-    def presign_upload(self, user_id: int | None, filename: str, content_type: str) -> dict:
-        """生成预签名上传 URL（使用当前配置的存储）"""
+    def presign_upload(
+        self, user_id: int | None, filename: str, content_type: str
+    ) -> dict:
+        """生成预签名上传 URL"""
         storage = self._get_storage()
         storage_key = storage.generate_key(user_id, filename)
         upload_url = storage.presign_put(storage_key, content_type)
@@ -61,17 +84,7 @@ class ResourceService:
         user_id: int | None = None,
         storage_type: StorageType | None = None,
     ) -> Resource:
-        """
-        创建资源记录
-
-        Args:
-            storage_key: 存储键
-            filename: 文件名
-            content_type: 内容类型
-            size: 文件大小
-            user_id: 用户 ID
-            storage_type: 存储类型，如果为 None 则使用当前配置
-        """
+        """创建资源记录"""
         if storage_type is None:
             storage_type = self._get_current_storage_type()
 
@@ -92,29 +105,31 @@ class ResourceService:
         return await self.repo.create(resource)
 
     async def get_resource(self, resource_uid: str) -> Resource | None:
+        """获取单个资源"""
         return await self.repo.get_by_uid(resource_uid)
 
     async def get_resources(self, resource_uids: list[str]) -> list[Resource]:
+        """批量获取资源"""
         return await self.repo.get_by_uids(resource_uids)
 
     def get_preview_url(self, resource: Resource) -> str:
-        """获取资源预览 URL（根据资源的存储类型）"""
+        """获取资源预览 URL"""
         storage = self._get_storage(resource.storage_type)
         return storage.presign_get(resource.storage_key)
 
     def get_content_base64(self, resource: Resource) -> str:
-        """获取资源内容的 base64 编码（根据资源的存储类型）"""
+        """获取资源内容的 base64 编码"""
         storage = self._get_storage(resource.storage_type)
         data = storage.get_object(resource.storage_key)
         return base64.b64encode(data).decode("utf-8")
 
     def get_content_bytes(self, resource: Resource) -> bytes:
-        """获取资源原始内容（根据资源的存储类型）"""
+        """获取资源原始内容"""
         storage = self._get_storage(resource.storage_type)
         return storage.get_object(resource.storage_key)
 
     async def delete_resource(self, resource_uid: str) -> bool:
-        """删除资源（根据资源的存储类型）"""
+        """删除资源"""
         resource = await self.repo.get_by_uid(resource_uid)
         if not resource:
             return False
@@ -124,6 +139,7 @@ class ResourceService:
         return True
 
     def _detect_type(self, content_type: str) -> ResourceType:
+        """检测资源类型"""
         if content_type.startswith("image/"):
             return ResourceType.IMAGE
         if content_type.startswith("audio/"):
@@ -136,4 +152,3 @@ class ResourceService:
         ):
             return ResourceType.DOCUMENT
         return ResourceType.OTHER
-

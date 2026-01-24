@@ -1,33 +1,32 @@
 """请求上下文管理"""
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Optional
 
 
 @dataclass
-class RequestContext:
+class UserInfo:
     """请求上下文"""
-    user_id: int
+    user_id: int = 1
 
+
+# 默认用户ID
+DEFAULT_USER_ID = 1
 
 # 当前请求上下文
-_request_context: ContextVar[Optional[RequestContext]] = ContextVar("request_context", default=None)
-
-# 默认用户（开发阶段写死）
-DEFAULT_USER_ID = 1
+user_info: ContextVar[UserInfo] = ContextVar("user_info", default=UserInfo())
 
 
 def get_current_user_id() -> int:
     """获取当前用户ID"""
-    ctx = _request_context.get()
-    return ctx.user_id if ctx else DEFAULT_USER_ID
+    user = user_info.get()
+    return user.user_id
 
 
-def set_request_context(ctx: RequestContext) -> None:
+def set_request_context(user_id: int) -> None:
     """设置请求上下文"""
-    _request_context.set(ctx)
+    user_info.set(UserInfo(user_id=user_id))
 
 
 def clear_request_context() -> None:
     """清除请求上下文"""
-    _request_context.set(None)
+    user_info.set(UserInfo())

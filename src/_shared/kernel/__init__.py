@@ -10,8 +10,8 @@ from .responses import (
 )
 from .exceptions import BaseAppException, ValidationError, ResourceNotFoundError
 from .error_codes import ErrorCode, get_http_status
-from .context import (
-    RequestContext,
+from .context_var import (
+    UserInfo,
     get_current_user_id,
     set_request_context,
     clear_request_context,
@@ -27,7 +27,7 @@ __all__ = [
     "ResourceNotFoundError",
     "ErrorCode",
     "get_http_status",
-    "RequestContext",
+    "UserInfo",
     "get_current_user_id",
     "set_request_context",
     "clear_request_context",

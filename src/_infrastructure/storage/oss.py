@@ -1,0 +1,54 @@
+"""阿里云 OSS 对象存储实现"""
+
+import oss2
+
+from .base import ObjectStorage
+
+
+class OSSStorage(ObjectStorage):
+    """阿里云 OSS 对象存储"""
+
+    def __init__(
+        self,
+        access_key_id: str,
+        access_key_secret: str,
+        bucket: str,
+        endpoint: str,
+        region: str = "cn-hangzhou",
+    ):
+        auth = oss2.Auth(access_key_id, access_key_secret)
+        self.bucket_obj = oss2.Bucket(auth, endpoint, bucket)
+        self.bucket = bucket
+        self.endpoint = endpoint
+        self.region = region
+
+    def put_object(
+        self, key: str, data: bytes, content_type: str = "application/octet-stream"
+    ) -> None:
+        """直接上传文件数据"""
+        self.bucket_obj.put_object(key, data)
+
+    def get_object(self, key: str) -> bytes:
+        """下载文件"""
+        result = self.bucket_obj.get_object(key)
+        return result.read()
+
+    def get_public_url(self, key: str) -> str:
+        """获取公网访问 URL（bucket 需要设置为公共读）"""
+        return f"https://{self.bucket}.{self.endpoint}/{key}"
+
+    def presign_put(self, key: str, content_type: str, expires: int = 3600) -> str:
+        """生成预签名上传 URL"""
+        return self.bucket_obj.sign_url("PUT", key, expires)
+
+    def presign_get(self, key: str, expires: int = 3600) -> str:
+        """生成预签名下载 URL"""
+        return self.bucket_obj.sign_url("GET", key, expires)
+
+    def exists(self, key: str) -> bool:
+        """检查文件是否存在"""
+        return self.bucket_obj.object_exists(key)
+
+    def delete(self, key: str) -> None:
+        """删除文件"""
+        self.bucket_obj.delete_object(key)

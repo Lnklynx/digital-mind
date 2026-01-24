@@ -5,8 +5,8 @@ from typing import List
 from src._interfaces.api.dependencies import get_vector_store
 from ...domain.types import RetrievalResult, EngineConfig
 from ..persistence.models import KnowledgeBase
-from src.embedding.registry import EmbedderRegistry
-from src.embedding.infrastructure.persistence.vector_store import VectorStore
+from src._infrastructure.embedding.infrastructure.persistence.vector_store import VectorStore
+from src._infrastructure.embedding.registry import EmbedderRegistry
 from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -42,7 +42,7 @@ class KnowledgeRetrievalService:
 
     async def _resolve_target_kbs(self, kb_uids: List[str] | None) -> List[KnowledgeBase]:
         """解析目标 KB 列表"""
-        from src._infrastructure.persistence import async_session
+        from src._infrastructure.database import async_session
         from src.knowledge.infrastructure.persistence import KnowledgeBaseRepo
 
         async with async_session() as db:
@@ -106,7 +106,7 @@ class KnowledgeRetrievalService:
             score_threshold: float
     ) -> List[RetrievalResult]:
         """按文档 UID 检索（需要找到文档所属 KB）"""
-        from src._infrastructure.persistence import async_session
+        from src._infrastructure.database import async_session
         from src.knowledge.infrastructure.persistence import DocumentRepo
         from src.knowledge.infrastructure.persistence import KnowledgeBaseRepo
 

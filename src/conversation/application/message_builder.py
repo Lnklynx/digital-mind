@@ -3,7 +3,7 @@
 负责构建各种类型的消息，包括用户消息、附件引用、知识库范围等。
 """
 
-from src.llm.domain.messages import ChatMessage
+from src._shared.domain import ChatMessage
 from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)

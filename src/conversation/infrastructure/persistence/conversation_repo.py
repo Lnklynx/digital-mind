@@ -7,7 +7,7 @@ from sqlalchemy import desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from src._infrastructure.persistence.models import Conversation
+from src.conversation.infrastructure.persistence.models import Conversation
 
 
 class ConversationRepo:

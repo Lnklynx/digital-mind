@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from src.knowledge.application.knowledge_service import KnowledgeBaseService
 from src._interfaces.api.dependencies import get_kb_service
 from src._shared.kernel.responses import success_response
-from src._infrastructure.external.document_loader import DocumentLoader
+from src.knowledge.infrastructure.external.document_loader import DocumentLoader
 
 router = APIRouter(tags=["Knowledge Base Documents"])
 

@@ -5,9 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .application.knowledge_service import KnowledgeBaseService
 from .infrastructure.engine.pipeline import IngestionPipeline
 from .infrastructure.persistence import KnowledgeBaseRepo, DocumentRepo
+from .._infrastructure.embedding import VectorStore
 from .._interfaces.api.dependencies import get_vector_store
-from .._infrastructure.persistence import get_async_session
-from ..embedding import VectorStore
+from .._infrastructure.database import get_async_session
 
 
 async def get_kb_service(

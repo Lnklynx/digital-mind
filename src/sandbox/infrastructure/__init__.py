@@ -3,7 +3,7 @@
 基础设施层实现领域接口，处理具体的技术实现。
 
 子模块：
-- persistence: 仓储实现（容器、工作区）
+- database: 仓储实现（容器、工作区）
 - validators: 验证器实现（命令、路径）
 - executors: 执行器实现（Docker、进程）
 - monitoring: 监控实现（资源监控）

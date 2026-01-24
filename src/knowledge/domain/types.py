@@ -6,8 +6,8 @@ from functools import cached_property
 from typing import Dict, Any
 
 from ..infrastructure.persistence.models import KnowledgeBase
-from ...embedding import TextEmbedder, VectorStore
-from ...embedding.infrastructure.chunker import DocumentChunker
+from ..._infrastructure.embedding import TextEmbedder, VectorStore
+from ..._infrastructure.embedding.infrastructure.chunker import DocumentChunker
 
 
 class RetrievalStrategy(str, Enum):

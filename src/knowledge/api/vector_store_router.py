@@ -12,7 +12,7 @@ from src._interfaces.api.schemas.request import (
     VectorCollectionListResponse,
 )
 from src._shared.kernel.responses import success_response
-from ...embedding import VectorStore
+from ..._infrastructure.embedding import VectorStore
 
 router = APIRouter()
 

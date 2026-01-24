@@ -24,7 +24,7 @@ class LLMUsageEntity:
         cached_tokens: 缓存token数（可选）
         cache_creation_tokens: 缓存创建token数（可选）
         iteration: 迭代次数（可选）
-        scene: 调用场景（agent/summary等）
+        scene: 调用场景（agent_core/summary等）
         created_at: 创建时间
     """
     conversation_uid: str
@@ -32,7 +32,7 @@ class LLMUsageEntity:
     prompt_tokens: int
     completion_tokens: int
     total_tokens: int
-    scene: str = "agent"
+    scene: str = "agent_core"
     task_id: Optional[str] = None
     iteration: Optional[int] = None
     cached_tokens: Optional[int] = None
@@ -82,6 +82,6 @@ class LLMUsageEntity:
             cached_tokens=data.get("cached_tokens"),
             cache_creation_tokens=data.get("cache_creation_tokens"),
             iteration=data.get("iteration"),
-            scene=data.get("scene", "agent"),
+            scene=data.get("scene", "agent_core"),
             created_at=datetime.fromisoformat(data["created_at"]) if data.get("created_at") else None,
         )

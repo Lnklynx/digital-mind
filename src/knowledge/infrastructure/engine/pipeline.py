@@ -4,7 +4,7 @@ from typing import List, Dict, Any
 from dataclasses import dataclass
 from uuid import uuid4
 
-from src.embedding.infrastructure.persistence.vector_store import VectorStore
+from src._infrastructure.embedding.infrastructure.persistence.vector_store import VectorStore
 from ...domain.types import KBEngineContext
 from src._shared.utils.logger import get_logger
 

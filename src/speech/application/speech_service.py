@@ -1,5 +1,4 @@
-from src.llm.domain.requests import ASRRequest
-from src.llm import get_model_client
+from src._infrastructure.llm import ASRRequest, get_model_client
 from src.speech.domain.entities import TranscriptionResult
 
 

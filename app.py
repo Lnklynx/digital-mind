@@ -6,23 +6,21 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from src.chat.api import router as chat_router
-from src.conversation.api import router as conversation_router
-from src.knowledge.api import knowledge_router, document_router, vector_store_router
+from src._infrastructure.event import persistence_subscriber
+from src._infrastructure.websocket.api import router as websocket_router
+from src._interfaces.api.dependencies import get_websocket_services
+from src.agent_core.tools.api import router as tools_router
+from src.conversation.api import chat_router, conversation_router
+from src.knowledge.api import document_router, knowledge_router, vector_store_router
 from src.resource.api import router as resource_router
 from src.speech.api import router as speech_router
-from src.tools.api import router as tools_router
 from src.usage.api import router as usage_router
-from src.websocket.api import router as websocket_router
-
-from src._interfaces.api.dependencies import get_websocket_services
-from src.event import persistence_subscriber
 from src._shared.kernel.responses import error_response
 from src._shared.kernel.error_codes import get_http_status
 from src._shared.kernel.exceptions import BaseAppException
 from src._shared.tracing import init_tracing
 from src._infrastructure.config import get_settings
-from src._infrastructure.persistence import init_db
+from src._infrastructure.database import init_db
 from src._shared.utils.logger import configure_sqlalchemy_logging, get_logger, setup_logger
 
 settings = get_settings()
@@ -54,7 +52,7 @@ async def lifespan(app: FastAPI):
     connection_service, message_router, ws_subscriber = get_websocket_services()
     
     # 注册事件总线订阅者
-    from src.event import event_bus
+    from src._infrastructure.event import event_bus
     event_bus.register_subscriber(ws_subscriber)
     
     logger.info("WebSocket 服务已启动")

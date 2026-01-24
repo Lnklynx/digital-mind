@@ -1,7 +1,7 @@
 # Sandbox Security Rules Configuration
 #
 # This file defines security policies for command execution and file access.
-# Rules are used by both client-side (cowork) and server-side (agent) sandboxes.
+# Rules are used by both client-side (cowork) and server-side (agent_core) sandboxes.
 
 # Command Whitelist
 # Commands matching these patterns are allowed to execute

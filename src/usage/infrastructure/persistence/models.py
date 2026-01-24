@@ -5,7 +5,7 @@ from typing import Optional
 
 from sqlmodel import Field
 
-from src._infrastructure.persistence.base import SQLModelBase
+from src._infrastructure.database.base import SQLModelBase
 
 
 class LLMUsage(SQLModelBase, table=True):
@@ -22,4 +22,4 @@ class LLMUsage(SQLModelBase, table=True):
     cached_tokens: int = Field(default=0, description="缓存命中 token 数")
     cache_creation_tokens: int = Field(default=0, description="缓存创建 token 数")
     iteration: Optional[int] = Field(default=None, description="迭代次数")
-    scene: str = Field(default="agent", index=True, description="调用场景: agent/summary")
+    scene: str = Field(default="agent_core", index=True, description="调用场景: agent_core/summary")

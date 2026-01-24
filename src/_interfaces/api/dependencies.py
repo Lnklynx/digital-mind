@@ -5,20 +5,20 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from redis.asyncio import Redis
 
+from src._infrastructure.websocket import WebSocketHandler
 from src.conversation import ConversationService
-from src.event import EventService, event_service
-from src._infrastructure.persistence import get_async_session
-from src.task import TaskApplicationService
-from src.task.infrastructure import TaskRepositoryImpl
-from src.tools import ToolService
+from src._infrastructure.event import EventService, event_service
+from src._infrastructure.database import get_async_session
+from src.conversation import TaskApplicationService, TaskRepositoryImpl
+from src.agent_core.tools import ToolService
 from src._infrastructure.config import get_settings
-from src.embedding.registry import EmbedderRegistry
-from src.embedding.infrastructure.persistence.vector_store import VectorStore
-from src.memory import MemoryApplicationService
-from src.memory.infrastructure.adapters import KBEmbeddingAdapter
+from src._infrastructure.embedding.infrastructure.persistence.vector_store import VectorStore
+from src._infrastructure.embedding.registry import EmbedderRegistry
+from src.agent_core.memory import MemoryApplicationService
+from src.agent_core.memory.infrastructure.adapters import KBEmbeddingAdapter
 from src.resource.infrastructure.persistence.resource_repo import ResourceRepo
 from src.resource.application.resource_service import ResourceService
-from src.resource.infrastructure.storage import MinIOStorage, OSSStorage
+from src._infrastructure.storage import MinIOStorage, OSSStorage
 from src.speech.application.speech_service import SpeechService
 
 # 默认用户 ID（系统启动时确保存在）
@@ -167,7 +167,7 @@ async def get_kb_service(db: AsyncSession = Depends(get_async_session)):
 @lru_cache()
 def get_agent_factory():
     """获取Agent工厂（新架构）"""
-    from src.agent.core.factory import AgentFactory
+    from src.agent_core.agent.application.factory import AgentFactory
 
     # 获取基础设施依赖
     vector_store = get_vector_store()
@@ -183,12 +183,12 @@ def get_chat_service(
         resource_service: ResourceService = Depends(get_resource_service),
 ):
     """获取聊天编排器（V2 架构）"""
-    from src.chat import ChatService
+    from src.conversation import Orchestrator
 
     agent_factory = get_agent_factory()
 
     # 注入所有需要的服务
-    return ChatService(
+    return Orchestrator(
         agent_factory=agent_factory,
         task_service=get_task_application_service(),
         conversation_service=get_conversation_service(),
@@ -198,12 +198,12 @@ def get_chat_service(
 
 
 def get_chat_service_for_websocket():
-    """获取用于WebSocket的ChatService"""
-    from src.chat import ChatService
+    """获取用于WebSocket的Orchestrator"""
+    from src.conversation import Orchestrator
 
     agent_factory = get_agent_factory()
 
-    return ChatService(
+    return Orchestrator(
         agent_factory=agent_factory,
         task_service=get_task_application_service(),
         conversation_service=get_conversation_service(),
@@ -221,8 +221,8 @@ def get_websocket_handler() -> "WebSocketHandler":
     返回：
         WebSocketHandler 实例
     """
-    from src.websocket.application import WebSocketHandler
-    from src.websocket.infrastructure import WebSocketManager
+    from src._infrastructure.websocket.application import WebSocketHandler
+    from src._infrastructure.websocket.infrastructure import WebSocketManager
 
     ws_manager = WebSocketManager()
     chat_service = get_chat_service_for_websocket()
@@ -236,8 +236,10 @@ def get_websocket_services():
     
     注：该函数已移至 get_websocket_handler()，此函数仅保留用于兼容 app.py
     """
-    from src.websocket.application import WebSocketHandler
-    from src.websocket.infrastructure import WebSocketSubscriber, WebSocketManager
+    from src._infrastructure.websocket.infrastructure import (
+        WebSocketManager,
+        WebSocketSubscriber,
+    )
 
     handler = get_websocket_handler()
     ws_manager = WebSocketManager()

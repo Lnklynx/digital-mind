@@ -127,11 +127,7 @@ default_logger = setup_logger()
 
 
 def configure_sqlalchemy_logging(level: int = logging.WARNING):
-    """配置 SQLAlchemy 日志级别，避免输出过多 SQL 语句
-
-    Args:
-        level: SQLAlchemy 引擎日志级别，默认 WARNING（只显示警告和错误）
-    """
+    """配置 SQLAlchemy 日志级别，避免输出过多 SQL 语句"""
     # 控制 SQLAlchemy 引擎日志
     sqlalchemy_engine_logger = logging.getLogger('sqlalchemy.engine')
     sqlalchemy_engine_logger.setLevel(level)
@@ -146,19 +142,9 @@ def configure_sqlalchemy_logging(level: int = logging.WARNING):
     sqlalchemy_logger = logging.getLogger('sqlalchemy')
     sqlalchemy_logger.setLevel(level)
 
-    # 注意：SQLAlchemy 的日志会通过根 logger 传播，不需要单独添加处理器
-    # 这样数据库日志会自动写入到相应的日志文件中
-
 
 def get_logger(name: Optional[str] = None) -> logging.Logger:
-    """获取日志实例
-
-    Args:
-        name: 日志名称，如果为 None 则使用调用模块的名称
-
-    Returns:
-        Logger 实例
-    """
+    """获取日志实例"""
     if name:
         return logging.getLogger(name)
 

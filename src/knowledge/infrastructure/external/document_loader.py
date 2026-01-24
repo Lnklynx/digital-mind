@@ -2,7 +2,7 @@ import base64
 import io
 from pathlib import Path
 
-from src._infrastructure.external.web_fetcher import BrowserLikeFetcher
+from src.knowledge.infrastructure.external.web_fetcher import BrowserLikeFetcher
 
 
 class DocumentLoader:

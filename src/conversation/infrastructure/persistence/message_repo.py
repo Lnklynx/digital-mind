@@ -6,7 +6,7 @@ from typing import List, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select, update
 
-from src._infrastructure.persistence.models import Message
+from src.conversation.infrastructure.persistence.models import Message
 
 
 class MessageRepo:

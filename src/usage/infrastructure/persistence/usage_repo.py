@@ -11,7 +11,7 @@ from sqlalchemy import func, select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.usage.infrastructure.persistence.models import LLMUsage
-from src._infrastructure.persistence.models import Conversation
+from src.conversation.infrastructure.persistence.models import Conversation
 from src.usage.domain import UsageRepository, LLMUsageEntity
 from src._shared.utils.logger import get_logger
 
@@ -64,7 +64,7 @@ class UsageRepositoryImpl(UsageRepository):
         usage.id = usage_model.id
         usage.created_at = usage_model.created_at
 
-        logger.debug(
+        logger.info(
             f"记录LLM使用 | conversation_uid: {usage.conversation_uid}, "
             f"model: {usage.model}, tokens: {usage.total_tokens}"
         )

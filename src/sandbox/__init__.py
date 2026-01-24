@@ -20,7 +20,7 @@ src/sandbox/
 ├── application/               # 应用层
 │   └── sandbox_service.py     # 应用服务
 └── infrastructure/            # 基础设施层
-    ├── persistence/           # 持久化实现
+    ├── database/           # 持久化实现
     │   ├── container_repo.py
     │   └── workspace_repo.py
     ├── validators/            # 验证器实现

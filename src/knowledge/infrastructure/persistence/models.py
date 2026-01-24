@@ -9,7 +9,7 @@ from sqlalchemy import Column
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field
 
-from src._infrastructure.persistence.base import SQLModelBase
+from src._infrastructure.database.base import SQLModelBase
 
 
 class KnowledgeBaseType(str, Enum):
