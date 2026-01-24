@@ -5,8 +5,6 @@ from .kb_search import KnowledgeBaseSearchTool
 from .save_to_kb import SaveToKnowledgeBaseTool
 from .web_search import WebSearchTool
 from .web_fetch import UrlFetchTool
-from src.cowork.tools.remote_bash import RemoteBashTool
-from src.cowork.tools.remote_file import RemoteFileTool
 
 BUILTIN_TOOLS = [
     AskUserTool,
@@ -34,18 +32,13 @@ def get_builtin_tool(tool_name: str, context_manager=None, session_id: str | Non
     Args:
         tool_name: 工具名称
         context_manager: 上下文管理器（注入到需要的工具）
-        session_id: Cowork session ID（注入到 Cowork 工具）
+        session_id: 保留参数（兼容性）
 
     Returns:
         工具实例或None
     """
     tool_class = TOOL_NAME_MAP.get(tool_name)
     if not tool_class:
-        # 检查是否是 Cowork 工具
-        if tool_name == "remote_bash" and session_id:
-            return RemoteBashTool(session_id)
-        elif tool_name == "remote_file" and session_id:
-            return RemoteFileTool(session_id)
         return None
 
     # 特殊处理需要context_manager的工具
@@ -63,8 +56,6 @@ __all__ = [
     "SaveToKnowledgeBaseTool",
     "WebSearchTool",
     "UrlFetchTool",
-    "RemoteBashTool",
-    "RemoteFileTool",
     "BUILTIN_TOOLS",
     "get_builtin_tool",
 ]

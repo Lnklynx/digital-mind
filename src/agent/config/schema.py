@@ -91,10 +91,6 @@ class AgentFeatureConfig(BaseModel):
         default=True,
         description="是否启用资源注入"
     )
-    enable_cowork: bool = Field(
-        default=False,
-        description="是否启用 Cowork 本地执行功能（需要客户端连接）"
-    )
 
 
 class AgentUIConfig(BaseModel):

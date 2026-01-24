@@ -13,7 +13,6 @@ from src.resource.api import router as resource_router
 from src.speech.api import router as speech_router
 from src.tools.api import router as tools_router
 from src.usage.api import router as usage_router
-from src.cowork.infrastructure.api import router as cowork_router
 from src.websocket.api import router as websocket_router
 
 from src._interfaces.api.dependencies import (
@@ -95,7 +94,6 @@ def create_app() -> FastAPI:
         speech_router,
         tools_router,
         usage_router,
-        cowork_router,
         websocket_router,
     ]:
         app.include_router(router, prefix="/api")

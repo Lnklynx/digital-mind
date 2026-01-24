@@ -63,7 +63,7 @@ class AgentFactory:
         Args:
             agent_id: Agent ID
             user_id: 用户ID（用于记忆服务）
-            conversation_uid: 会话UID（用于 Cowork 功能）
+            conversation_uid: 会话UID
 
         Returns:
             完整的Agent实例
@@ -236,7 +236,7 @@ class AgentFactory:
             config: Agent配置
             context_manager: 上下文管理器
             user_id: 用户ID（用于加载用户自定义工具）
-            conversation_uid: 会话UID（用于 Cowork 功能）
+            conversation_uid: 会话UID
 
         Returns:
             ToolRegistry实例
@@ -245,12 +245,6 @@ class AgentFactory:
 
         # 创建Agent专属的ToolRegistry
         tool_registry = ToolRegistry()
-
-        # 生成 Cowork session_id（如果启用）
-        session_id = None
-        if config.features.enable_cowork and user_id and conversation_uid:
-            session_id = f"cowork:{user_id}:{conversation_uid}"
-            logger.info(f"Cowork 功能已启用 | session_id: {session_id}")
 
         # 确定要加载的内置工具列表
         # 如果配置为空列表，则加载所有内置工具
@@ -262,7 +256,7 @@ class AgentFactory:
         # 注册内置工具
         for tool_name in builtin_tool_names:
             try:
-                tool = get_builtin_tool(tool_name, context_manager, session_id)
+                tool = get_builtin_tool(tool_name, context_manager, None)
                 if tool:
                     tool_registry.register(tool)
                     logger.info(f"注册内置工具: {tool_name}")
@@ -273,18 +267,6 @@ class AgentFactory:
                     f"注册内置工具失败: {tool_name} | error: {e}",
                     exc_info=True
                 )
-
-        # 如果启用 Cowork，注册 Cowork 工具
-        if config.features.enable_cowork and session_id:
-            try:
-                from src.cowork.tools.remote_bash import RemoteBashTool
-                from src.cowork.tools.remote_file import RemoteFileTool
-
-                tool_registry.register(RemoteBashTool(session_id))
-                tool_registry.register(RemoteFileTool(session_id))
-                logger.info("Cowork 工具注册完成")
-            except Exception as e:
-                logger.error(f"注册 Cowork 工具失败: {e}", exc_info=True)
 
         # 注册用户自定义工具
         if user_id:
