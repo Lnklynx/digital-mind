@@ -1,0 +1,86 @@
+[Unit]
+Description=Cowork Sandbox Service
+Documentation=https://github.com/your-org/cowork
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=cowork
+Group=cowork
+WorkingDirectory=/opt/cowork
+
+# Main process
+ExecStart=/usr/bin/python3 /opt/cowork/src/security/sandbox_cli.py start --log-level INFO
+
+# Pre-start checks
+ExecStartPre=/usr/bin/docker info
+ExecStartPre=/usr/bin/docker images cowork-sandbox:latest
+
+# Restart policy
+Restart=on-failure
+RestartSec=10s
+StartLimitInterval=5min
+StartLimitBurst=3
+
+# Timeouts
+TimeoutStartSec=120
+TimeoutStopSec=30
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cowork-sandbox
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+LimitMEMLOCK=64M
+
+# Security hardening
+# Basic protections
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+# Read-write paths
+ReadWritePaths=/var/lib/cowork
+ReadWritePaths=/var/log/cowork
+
+# Read-only paths
+ReadOnlyPaths=/opt/cowork
+
+# Capabilities (minimal set)
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# System call filtering
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+# Network
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+# Devices
+PrivateDevices=yes
+
+# Kernel
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+
+# Clock
+ProtectClock=yes
+
+# Hostname
+ProtectHostname=yes
+
+# Environment
+Environment="PYTHONUNBUFFERED=1"
+Environment="LOG_LEVEL=INFO"
+
+[Install]
+WantedBy=multi-user.target

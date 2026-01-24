@@ -1,0 +1,336 @@
+"""AgentExecutor领域服务
+
+领域服务封装Agent的核心执行逻辑。
+与Agent类的区别：AgentExecutor专注于纯执行逻辑，可独立测试。
+"""
+from typing import TYPE_CHECKING
+
+from src.agent.domain.execution_state import ExecutionState
+from src.agent.domain.result import AgentResult, PendingUserInput
+from src.agent.domain.task import AgentTask
+from src.llm import LLMRequest
+from src.llm.domain.messages import ChatMessage
+from src.tools.context import ToolExecutionContext, PendingUserInput as ToolPendingUserInput
+from src._shared.tracing import traceable
+from src._shared.utils.logger import get_logger
+
+if TYPE_CHECKING:
+    from src.agent.config.schema import AgentConfig
+    from src.agent.core.protocols import ExecutionServices
+
+logger = get_logger(__name__)
+
+
+class AgentExecutor:
+    """Agent执行器 - 领域服务
+
+    职责: 封装Agent的核心执行逻辑。
+
+    特点:
+    - 使用ExecutionState管理状态（不可变）
+    - 核心while循环逻辑
+    - 可独立测试
+    - 通过ExecutionServices访问依赖
+    - 通过ExecutionCallbacks处理副作用
+    """
+
+    def __init__(self, config: "AgentConfig"):
+        """初始化执行器
+
+        Args:
+            config: Agent配置
+        """
+        self._config = config
+        logger.debug(f"AgentExecutor初始化完成 | agent_id: {config.agent_id}")
+
+    @traceable(name="agent_execute", run_type="chain")
+    async def execute(
+            self,
+            task: AgentTask,
+            services: "ExecutionServices",
+            callbacks: "ExecutionCallbacks | None" = None,
+    ) -> AgentResult:
+        """执行Agent任务
+
+        Args:
+            task: Agent任务
+            services: 执行所需的服务
+            callbacks: 回调接口（可选）
+
+        Returns:
+            执行结果
+        """
+        logger.info(f"AgentExecutor开始执行任务: {task.task_id}")
+
+        # 初始化执行状态
+        state = ExecutionState.initial(task.messages)
+
+        # 主执行循环
+        while not state.should_stop(self._config.max_iterations):
+            # 1. 调用LLM
+            response = await self._call_llm(
+                task_id=task.task_id,
+                conversation_uid=task.conversation_uid,
+                messages=list(state.messages),
+                iteration=state.iteration + 1,
+                services=services,
+                callbacks=callbacks,
+            )
+
+            # 2. 更新状态（添加LLM响应）
+            state = state.with_llm_response(response)
+
+            # 3. 持久化assistant消息
+            if callbacks:
+                assistant_msg = state.messages[-1]  # 最后一条是assistant消息
+                await callbacks.on_message_persist(task.conversation_uid, assistant_msg)
+
+            # 4. 发送事件
+            if callbacks:
+                await callbacks.on_llm_end(task.task_id, response)
+
+            # 5. 如果没有工具调用，结束执行
+            if state.is_completed:
+                break
+
+            # 6. 执行工具
+            tool_messages, pending = await self._execute_tools(
+                task_id=task.task_id,
+                conversation_uid=task.conversation_uid,
+                tool_calls=response.tool_calls,
+                services=services,
+                callbacks=callbacks,
+            )
+
+            # 7. 转换pending格式
+            pending_input = None
+            if pending:
+                pending_input = PendingUserInput(
+                    prompt=pending.question,
+                    context={
+                        "tool_call_id": pending.tool_call_id,
+                        "tool_name": pending.tool_name,
+                    },
+                )
+
+            # 8. 更新状态（添加工具结果）
+            state = state.with_tool_results(tool_messages, pending_input)
+
+            # 9. 如果需要用户输入，停止执行
+            if state.needs_user_input:
+                break
+
+        # 检查是否达到最大迭代
+        if state.has_reached_max_iterations(self._config.max_iterations):
+            logger.warning(
+                f"达到最大迭代次数: {state.iteration}/{self._config.max_iterations}"
+            )
+
+        # 构建结果
+        result = AgentResult(
+            task_id=task.task_id,
+            conversation_uid=task.conversation_uid,
+            messages=list(state.messages),
+            needs_user_input=state.needs_user_input,
+            pending_input=state.pending_input,
+            iteration_count=state.iteration,
+            state=state.to_dict(),
+        )
+
+        logger.info(
+            f"AgentExecutor执行完成 | "
+            f"task_id: {task.task_id}, "
+            f"iterations: {result.iteration_count}, "
+            f"needs_input: {result.needs_user_input}"
+        )
+
+        return result
+
+    async def _call_llm(
+            self,
+            task_id: str,
+            conversation_uid: str,
+            messages: list[ChatMessage],
+            iteration: int,
+            services: "ExecutionServices",
+            callbacks: "ExecutionCallbacks | None" = None,
+    ):
+        """调用LLM
+
+        Args:
+            task_id: 任务ID
+            conversation_uid: 会话UID
+            messages: 消息列表
+            iteration: 当前迭代次数
+            services: 执行服务
+            callbacks: 回调接口
+
+        Returns:
+            LLM响应
+        """
+        # 发送状态事件
+        if callbacks:
+            await callbacks.on_llm_start(task_id)
+
+        logger.info(
+            f"LLM调用 | conversation: {conversation_uid}, "
+            f"iteration: {iteration}/{self._config.max_iterations}"
+        )
+
+        # 构建系统prompt
+        current_query = messages[-1].content if messages else ""
+        system_prompt = await services.prompt_builder.build_system_prompt(
+            current_query=current_query,
+            iteration=iteration,
+            user_id=None,
+        )
+
+        # 准备请求
+        llm_messages = [ChatMessage.system(system_prompt)] + messages
+        request = LLMRequest(
+            model=self._config.llm_config.model,
+            messages=llm_messages,
+            tools=services.tool_registry.get_tool_schemas() if services.tool_registry else None,
+            temperature=self._config.llm_config.temperature,
+        )
+
+        # 调用LLM
+        response = await services.llm_client.chat(request)
+
+        # 记录token消耗
+        if response.usage and callbacks:
+            await callbacks.on_usage_record(
+                conversation_uid=conversation_uid,
+                model=self._config.llm_config.model,
+                usage=response.usage,
+                task_id=task_id,
+                iteration=iteration,
+            )
+
+        logger.info(
+            f"LLM调用完成 | has_tool_calls: {response.has_tool_calls()}, "
+            f"content_length: {len(response.content) if response.content else 0}"
+        )
+
+        return response
+
+    async def _execute_tools(
+            self,
+            task_id: str,
+            conversation_uid: str,
+            tool_calls: list,
+            services: "ExecutionServices",
+            callbacks: "ExecutionCallbacks | None" = None,
+    ) -> tuple[list[ChatMessage], ToolPendingUserInput | None]:
+        """执行工具调用
+
+        Args:
+            task_id: 任务ID
+            conversation_uid: 会话UID
+            tool_calls: 工具调用列表
+            services: 执行服务
+            callbacks: 回调接口
+
+        Returns:
+            (工具消息列表, 待处理的用户输入)
+        """
+        import asyncio
+
+        if not tool_calls:
+            return [], None
+
+        logger.info(f"执行工具调用 | count: {len(tool_calls)}")
+
+        async def execute_single(tc) -> tuple[ChatMessage, ToolPendingUserInput | None]:
+            tool_name = tc.name
+            tool_args = tc.arguments or {}
+            tool_call_id = tc.id
+            pending = None
+
+            # 发送工具执行状态
+            if callbacks:
+                await callbacks.on_tool_start(task_id, tool_name, tool_call_id, tool_args)
+
+            logger.info(f"执行工具: {tool_name} | call_id: {tool_call_id}")
+
+            try:
+                tool = services.tool_registry.get(tool_name)
+                if not tool:
+                    raise ValueError(f"工具不存在: {tool_name}")
+
+                # 构建工具执行上下文
+                ctx = ToolExecutionContext(
+                    task_id=task_id,
+                    conversation_uid=conversation_uid,
+                    tool_call_id=tool_call_id,
+                )
+
+                result = await tool.execute(ctx=ctx, **tool_args)
+
+                # 提取输出和元数据
+                output = result.output or ""
+                if result.pending_user_input:
+                    pending = ToolPendingUserInput(
+                        tool_call_id=result.pending_user_input.tool_call_id,
+                        question=result.pending_user_input.question,
+                        timeout=result.pending_user_input.timeout,
+                    )
+
+                # 工具结果压缩：如果输出过长，存储到上下文并返回摘要
+                if (
+                        not result.skip_compression
+                        and not result.ref_id
+                        and len(output) > 1000
+                        and services.context_service
+                ):
+                    ref = await services.context_service.store_tool_result(
+                        conversation_uid, tool_call_id, output, source_tool=tool_name
+                    )
+                    output = ref.summary
+                    logger.info(
+                        f"工具结果已压缩: {tool_name} | "
+                        f"原长度: {len(result.output or '')} -> 摘要长度: {len(output)}"
+                    )
+
+                logger.info(f"工具执行成功: {tool_name} | output_length: {len(output)}")
+
+            except Exception as e:
+                logger.error(f"工具执行失败: {tool_name} | error: {e}", exc_info=True)
+                output = f"工具调用失败: {e}"
+
+            # 发送工具结果事件
+            if callbacks:
+                await callbacks.on_tool_end(task_id, tool_name, tool_call_id, tool_args, output)
+
+            # 构建tool消息
+            tool_msg = ChatMessage.tool(content=output, tool_call_id=tool_call_id)
+
+            # 持久化
+            if callbacks:
+                await callbacks.on_message_persist(conversation_uid, tool_msg)
+
+            return tool_msg, pending
+
+        # 检查是否所有工具都允许并发执行
+        allow_concurrent = all(
+            services.tool_registry.get(tc.name).allow_concurrent
+            for tc in tool_calls
+            if services.tool_registry.get(tc.name)
+        )
+
+        if allow_concurrent:
+            # 并发执行
+            logger.debug(f"并发执行 {len(tool_calls)} 个工具")
+            results = await asyncio.gather(*[execute_single(tc) for tc in tool_calls])
+        else:
+            # 顺序执行
+            logger.debug(f"顺序执行 {len(tool_calls)} 个工具")
+            results = []
+            for tc in tool_calls:
+                result = await execute_single(tc)
+                results.append(result)
+
+        tool_messages = [r[0] for r in results]
+        pending = next((r[1] for r in results if r[1]), None)
+
+        return tool_messages, pending

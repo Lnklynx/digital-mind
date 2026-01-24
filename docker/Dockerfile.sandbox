@@ -1,0 +1,72 @@
+# Cowork Sandbox Docker Image
+#
+# This image provides a secure, isolated environment for executing user code.
+# Security features:
+# - Non-root user
+# - Minimal attack surface
+# - Pre-installed development tools
+# - No sensitive data
+
+FROM python:3.10-slim
+
+LABEL maintainer="cowork-security"
+LABEL description="Secure sandbox environment for cowork task execution"
+LABEL version="1.0"
+
+# Install essential tools and dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    # Development tools
+    git \
+    curl \
+    wget \
+    ca-certificates \
+    # Build tools
+    build-essential \
+    gcc \
+    g++ \
+    make \
+    cmake \
+    # Node.js and npm
+    nodejs \
+    npm \
+    # Text editors (minimal)
+    nano \
+    vim-tiny \
+    # Utilities
+    procps \
+    tree \
+    jq \
+    unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python development tools
+RUN pip install --no-cache-dir \
+    pytest \
+    pytest-cov \
+    pytest-asyncio \
+    black \
+    flake8 \
+    mypy \
+    ipython
+
+# Create non-root sandbox user
+RUN useradd -m -u 1000 -s /bin/bash sandbox && \
+    mkdir -p /workspace && \
+    chown sandbox:sandbox /workspace
+
+# Set up environment
+ENV HOME=/home/sandbox
+ENV PATH="/home/sandbox/.local/bin:${PATH}"
+
+# Set working directory
+WORKDIR /workspace
+
+# Switch to non-root user
+USER sandbox
+
+# Default command (keep container running)
+CMD ["/bin/bash"]
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD [ "test", "-d", "/workspace" ]

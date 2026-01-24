@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Union, List, Dict, Any, Optional
+
+from pydantic import BaseModel, Field
+
+
+# ========== 基础模型 ==========
+class BaseEventData(BaseModel):
+    """事件数据基类"""
+    message: str = Field(default="", description="可选的提示消息")
+
+
+# ========== 状态事件数据模型 ==========
+class TaskStatusData(BaseEventData):
+    """任务状态事件数据"""
+    pass
+
+
+class LLMStatusData(BaseEventData):
+    """LLM调用状态事件数据"""
+    model: str | None = Field(default=None, description="使用的模型名称")
+    has_tool_calls: bool | None = Field(default=None, description="是否包含工具调用")
+    tool_names: List[str] | None = Field(default=None, description="工具名称列表")
+
+
+class ToolStatusData(BaseModel):
+    """工具执行状态事件数据"""
+    tool_name: str = Field(..., description="工具名称")
+    tool_call_id: str = Field(..., description="工具调用唯一标识")
+    args: Dict[str, Any] | None = Field(default=None, description="工具调用参数")
+    success: bool | None = Field(default=None, description="执行是否成功")
+
+
+# ========== 元数据模型 ==========
+class UsageMeta(BaseModel):
+    """Token 用量元数据"""
+    session_total: int = Field(..., description="会话累计 token")
+    context_limit: int = Field(..., description="模型上下文窗口限制")
+
+
+class EventMetadata(BaseModel):
+    """事件元数据"""
+    usage: Optional[UsageMeta] = None
+
+
+# ========== 内容事件数据模型 ==========
+class AgentThoughtData(BaseModel):
+    """Agent思考过程数据 - 对应LLM返回的带工具调用的AIMessage"""
+    text: Optional[str] = None
+    tool_calls: Optional[List[Dict[str, Any]]] = None
+    metadata: Optional[EventMetadata] = None
+
+
+class FinalAnswerData(BaseModel):
+    """最终答案数据 - 交付给用户的最终回复"""
+    content: str = Field(..., description="最终答案内容")
+    finish_reason: str = Field(default="stop", description="完成原因")
+    metadata: Optional[EventMetadata] = None
+
+
+class ToolResultData(BaseModel):
+    """工具执行结果数据 - 完整的工具调用信息（输入+输出）"""
+    tool_name: str = Field(..., description="工具名称")
+    tool_call_id: str = Field(..., description="工具调用唯一标识")
+    tool_input: Dict[str, Any] = Field(..., description="工具输入参数")
+    tool_output: str = Field(..., description="工具输出结果")
+
+
+class UserMessageData(BaseModel):
+    """用户消息数据"""
+    content: str = Field(..., description="用户消息内容")
+
+
+class UserInputRequestData(BaseModel):
+    """用户输入请求数据"""
+    question: str = Field(..., description="需要向用户提出的问题（可在文本中自然地包含选项）")
+    tool_call_id: str = Field(..., description="工具调用ID")
+    timeout: int = Field(default=3600, description="等待超时时间（秒）")
+
+
+class UserResponseData(BaseModel):
+    """用户响应数据"""
+    content: str = Field(..., description="用户响应内容")
+    tool_call_id: str = Field(..., description="对应的工具调用ID")
+
+
+# ========== 事件类型定义 ==========
+class EventType:
+    """标准事件类型常量"""
+    # 状态事件：任务生命周期
+    STATUS_TASK_STARTED = "status.task.started"
+    STATUS_TASK_COMPLETED = "status.task.completed"
+    STATUS_TASK_FAILED = "status.task.failed"
+
+    # 状态事件：LLM调用
+    STATUS_LLM_CALLING = "status.llm.calling"
+
+    # 状态事件：工具执行
+    STATUS_TOOL_EXECUTING = "status.tool.executing"
+
+    # 内容事件：用户消息
+    CONTENT_USER_MESSAGE = "content.user.message"
+
+    # 内容事件：Agent思考过程
+    CONTENT_AGENT_THOUGHT = "content.agent.thought"
+
+    # 内容事件：最终答案
+    CONTENT_MESSAGE_FINAL = "content.message.final"
+
+    # 内容事件：工具结果
+    CONTENT_TOOL_RESULT = "content.tool.result"
+
+    # 内容事件：用户输入请求
+    CONTENT_USER_INPUT_REQUESTED = "content.user.input.requested"
+
+    # 内容事件：用户响应
+    CONTENT_USER_RESPONSE = "content.user.response"
+
+    # 内容事件：上下文已满
+    CONTENT_CONTEXT_EXHAUSTED = "content.context.exhausted"
+
+
+# ========== 事件数据联合类型 ==========
+EventDataUnion = Union[
+    TaskStatusData,
+    LLMStatusData,
+    ToolStatusData,
+    UserMessageData,
+    AgentThoughtData,
+    FinalAnswerData,
+    ToolResultData,
+    UserResponseData,
+    UserInputRequestData,
+]
+
+# Backward compatibility alias
+EventData = EventDataUnion
+
+
+# ========== 事件类 ==========
+class TaskEvent:
+    """强类型的任务事件"""
+
+    def __init__(self, task_id: str, event_type: str, data: EventDataUnion):
+        self.task_id = task_id
+        self.event_type = event_type
+        self.timestamp = datetime.now()
+        self.data = data
+
+    def to_dict(self) -> dict:
+        """转换为字典（用于WebSocket传输）"""
+        return {
+            "task_id": self.task_id,
+            "timestamp": self.timestamp.isoformat(),
+            "type": self.event_type,
+            "data": self.data.model_dump(exclude_none=True)
+        }

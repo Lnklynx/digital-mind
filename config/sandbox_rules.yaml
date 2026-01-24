@@ -1,0 +1,384 @@
+# Sandbox Security Rules Configuration
+#
+# This file defines security policies for command execution and file access.
+# Rules are used by both client-side (cowork) and server-side (agent) sandboxes.
+
+# Command Whitelist
+# Commands matching these patterns are allowed to execute
+command_whitelist:
+  # Version control
+  - pattern: '^git\s+(status|diff|log|show|branch|checkout|pull|push|commit|add|clone|fetch|merge|rebase|stash|tag)'
+    description: "Git version control operations"
+
+  # Node.js ecosystem
+  - pattern: '^npm\s+(install|test|run|build|start|ci|audit|outdated|list)'
+    description: "npm package manager operations"
+
+  - pattern: '^node\s+[^;&|$`]+'
+    description: "Node.js execution (no shell metacharacters)"
+
+  - pattern: '^npx\s+[^;&|$`]+'
+    description: "npx package execution"
+
+  # Python development
+  - pattern: '^python[3]?\s+[^;&|$`]+\.py'
+    description: "Python script execution"
+
+  - pattern: '^pytest\s+'
+    description: "Python testing with pytest"
+
+  - pattern: '^pip[3]?\s+(install|list|show|freeze|uninstall)'
+    description: "pip package manager"
+
+  - pattern: '^python[3]?\s+-m\s+(venv|pip|pytest|unittest)'
+    description: "Python module execution"
+
+  # Rust/Cargo
+  - pattern: '^cargo\s+(build|test|run|check|fmt|clippy|doc)'
+    description: "Rust cargo operations"
+
+  # Build tools
+  - pattern: '^make\s+(build|test|clean|install)'
+    description: "Make build tool"
+
+  - pattern: '^cmake\s+'
+    description: "CMake build system"
+
+  # Safe file operations
+  - pattern: '^ls\s+(-[alhR]+\s+)?[^/;&|$`]'
+    description: "List files (no absolute paths)"
+
+  - pattern: '^cat\s+[^;&|$`/]+'
+    description: "Read files (no shell metacharacters)"
+
+  - pattern: '^echo\s+[^;&|$`]+'
+    description: "Echo command"
+
+  - pattern: '^mkdir\s+(-p\s+)?[^;&|$`]+'
+    description: "Create directories"
+
+  - pattern: '^touch\s+[^;&|$`]+'
+    description: "Create files"
+
+  - pattern: '^cp\s+[^;&|$`]+'
+    description: "Copy files"
+
+  - pattern: '^mv\s+[^;&|$`]+'
+    description: "Move files"
+
+  - pattern: '^rm\s+[^/\*;&|$`]+'
+    description: "Remove specific files (no wildcards or root)"
+
+  - pattern: '^pwd\s*$'
+    description: "Print working directory"
+
+  - pattern: '^cd\s+[^;&|$`]+'
+    description: "Change directory"
+
+  # Text processing
+  - pattern: '^grep\s+[^;&|$`]+'
+    description: "Text search"
+
+  - pattern: '^sed\s+[^;&|$`]+'
+    description: "Stream editor"
+
+  - pattern: '^awk\s+[^;&|$`]+'
+    description: "Text processing"
+
+  - pattern: '^sort\s+[^;&|$`]+'
+    description: "Sort lines"
+
+  - pattern: '^uniq\s+[^;&|$`]+'
+    description: "Remove duplicates"
+
+  - pattern: '^wc\s+[^;&|$`]+'
+    description: "Word count"
+
+  # Network (safe operations)
+  - pattern: '^curl\s+(-[sLfO]+\s+)?https?://[^;&|$`]+'
+    description: "HTTP requests (no piping)"
+
+  - pattern: '^wget\s+(-[qO]+\s+)?https?://[^;&|$`]+'
+    description: "Download files (no piping)"
+
+  # Archive operations
+  - pattern: '^tar\s+([-xczf]+\s+)?[^;&|$`]+'
+    description: "Archive operations"
+
+  - pattern: '^zip\s+[^;&|$`]+'
+    description: "Zip compression"
+
+  - pattern: '^unzip\s+[^;&|$`]+'
+    description: "Unzip files"
+
+  # Docker (read-only operations)
+  - pattern: '^docker\s+(ps|images|inspect|logs)'
+    description: "Docker read-only operations"
+
+# Command Blacklist
+# Commands matching these patterns are always blocked
+command_blacklist:
+  # Dangerous deletion
+  - pattern: 'rm\s+-rf?\s+/'
+    description: "Recursive deletion from root"
+    risk: CRITICAL
+
+  - pattern: 'rm\s+.*\*'
+    description: "Wildcard deletion"
+    risk: HIGH
+
+  - pattern: 'rm\s+-rf?\s+\*'
+    description: "Recursive wildcard deletion"
+    risk: CRITICAL
+
+  # Disk operations
+  - pattern: 'dd\s+if='
+    description: "Direct disk access"
+    risk: CRITICAL
+
+  - pattern: 'mkfs\.'
+    description: "Filesystem creation"
+    risk: CRITICAL
+
+  - pattern: 'fdisk|parted|gdisk'
+    description: "Disk partitioning"
+    risk: CRITICAL
+
+  # Fork bomb
+  - pattern: ':\(\)\s*\{\s*:|&\s*\}:;'
+    description: "Fork bomb pattern"
+    risk: CRITICAL
+
+  # Dangerous recursive patterns
+  - pattern: '\$\([^)]*\$\([^)]*\)'
+    description: "Nested command substitution"
+    risk: HIGH
+
+  # Privilege escalation
+  - pattern: 'sudo|su\s+'
+    description: "Privilege escalation"
+    risk: CRITICAL
+
+  - pattern: 'chmod\s+[+\-]?[rwx]*\s+/'
+    description: "Root permission changes"
+    risk: CRITICAL
+
+  - pattern: 'chown\s+.*\s+/'
+    description: "Root ownership changes"
+    risk: CRITICAL
+
+  # Data exfiltration
+  - pattern: 'curl.*\||wget.*\|'
+    description: "Piping downloaded content"
+    risk: HIGH
+
+  - pattern: 'nc\s+.*-e'
+    description: "Netcat with command execution"
+    risk: CRITICAL
+
+  - pattern: 'bash\s+-i\s+.*>&'
+    description: "Interactive reverse shell"
+    risk: CRITICAL
+
+  # Kernel/System
+  - pattern: 'insmod|rmmod|modprobe'
+    description: "Kernel module operations"
+    risk: CRITICAL
+
+  - pattern: 'sysctl\s+-w'
+    description: "Kernel parameter modification"
+    risk: HIGH
+
+  - pattern: 'reboot|shutdown|halt|poweroff'
+    description: "System power operations"
+    risk: HIGH
+
+  # Package manager (system-wide)
+  - pattern: 'apt-get|yum|dnf|pacman'
+    description: "System package managers"
+    risk: HIGH
+
+  # Cron/Schedule
+  - pattern: 'crontab\s+'
+    description: "Cron job manipulation"
+    risk: HIGH
+
+  - pattern: 'at\s+.*<<'
+    description: "Scheduled task execution"
+    risk: MEDIUM
+
+# Shell Injection Patterns
+# Patterns that indicate potential shell injection attacks
+injection_patterns:
+  # Command chaining
+  - pattern: ';(?!.*[''"])'
+    description: "Command separator outside quotes"
+    risk: CRITICAL
+
+  - pattern: '&&|\|\|'
+    description: "Logical operators"
+    risk: HIGH
+
+  - pattern: '(?<!\|)\|(?!\|)'
+    description: "Single pipe character (command piping)"
+    risk: HIGH
+
+  # Command substitution
+  - pattern: '\$\([^)]*\)'
+    description: "Command substitution $()"
+    risk: CRITICAL
+
+  - pattern: '`[^`]+`'
+    description: "Backtick command substitution"
+    risk: CRITICAL
+
+  # Redirection
+  - pattern: '(?<!\\)>|(?<!\\)<|>>'
+    description: "I/O redirection"
+    risk: MEDIUM
+
+  - pattern: '\|(?!.*[''"])'
+    description: "Pipe outside quotes"
+    risk: HIGH
+
+  # Variable expansion risks
+  - pattern: '\$\{.*\}'
+    description: "Parameter expansion"
+    risk: MEDIUM
+
+  # Globbing risks
+  - pattern: '\*\*/\*'
+    description: "Recursive globbing"
+    risk: MEDIUM
+
+# Sensitive Path Patterns
+# Paths matching these patterns are blocked for all operations
+blocked_paths:
+  # System configuration
+  - pattern: '/etc/*'
+    description: "System configuration files"
+    risk: CRITICAL
+
+  - pattern: '/root/*'
+    description: "Root user home directory"
+    risk: CRITICAL
+
+  - pattern: '/var/log/*'
+    description: "System logs"
+    risk: HIGH
+
+  - pattern: '/boot/*'
+    description: "Boot partition"
+    risk: CRITICAL
+
+  - pattern: '/sys/*'
+    description: "System pseudo-filesystem"
+    risk: HIGH
+
+  - pattern: '/proc/*'
+    description: "Process pseudo-filesystem"
+    risk: HIGH
+
+  # Credentials and secrets
+  - pattern: '~/.ssh/*'
+    description: "SSH keys and configuration"
+    risk: CRITICAL
+
+  - pattern: '**/.env'
+    description: "Environment variable files"
+    risk: CRITICAL
+
+  - pattern: '**/.aws/*'
+    description: "AWS credentials"
+    risk: CRITICAL
+
+  - pattern: '**/credentials*'
+    description: "Credential files"
+    risk: CRITICAL
+
+  - pattern: '**/secrets*'
+    description: "Secrets files"
+    risk: CRITICAL
+
+  - pattern: '**/id_rsa*'
+    description: "RSA private keys"
+    risk: CRITICAL
+
+  - pattern: '**/id_dsa*'
+    description: "DSA private keys"
+    risk: CRITICAL
+
+  - pattern: '**/id_ed25519*'
+    description: "Ed25519 private keys"
+    risk: CRITICAL
+
+  - pattern: '**/.gnupg/*'
+    description: "GPG keys"
+    risk: CRITICAL
+
+  # Git sensitive files
+  - pattern: '**/.git/config'
+    description: "Git configuration (may contain credentials)"
+    risk: HIGH
+
+  - pattern: '**/.gitconfig'
+    description: "Global git configuration"
+    risk: MEDIUM
+
+  # Application secrets
+  - pattern: '**/config/secrets.yml'
+    description: "Rails secrets"
+    risk: HIGH
+
+  - pattern: '**/config/master.key'
+    description: "Rails master key"
+    risk: CRITICAL
+
+  - pattern: '**/.npmrc'
+    description: "npm configuration (may contain tokens)"
+    risk: HIGH
+
+  - pattern: '**/.pypirc'
+    description: "PyPI credentials"
+    risk: HIGH
+
+  # Database
+  - pattern: '**/*.sqlite'
+    description: "SQLite databases"
+    risk: MEDIUM
+
+  - pattern: '**/*.db'
+    description: "Database files"
+    risk: MEDIUM
+
+  # Path traversal prevention
+  - pattern: '*/../*'
+    description: "Path traversal attempts"
+    risk: HIGH
+
+  - pattern: '/var/lib/cowork/workspaces/../*'
+    description: "Workspace escape attempts"
+    risk: CRITICAL
+
+# Risk Levels
+# Used for risk scoring and policy decisions
+risk_levels:
+  LOW:
+    score: 1
+    auto_approve: true
+    description: "Safe operations with minimal risk"
+
+  MEDIUM:
+    score: 5
+    auto_approve: false
+    description: "Operations requiring user confirmation"
+
+  HIGH:
+    score: 8
+    auto_approve: false
+    description: "Dangerous operations requiring explicit confirmation"
+
+  CRITICAL:
+    score: 10
+    auto_approve: false
+    description: "Extremely dangerous operations that should be blocked"

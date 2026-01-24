@@ -1,0 +1,113 @@
+"""WebSocket 消息协议定义"""
+
+from typing import TypedDict, Optional, Any, Literal
+from enum import Enum
+
+
+# ========== 客户端消息类型 ==========
+class ClientMessageType(str, Enum):
+    """客户端发送的消息类型"""
+    SUBSCRIBE = "subscribe"
+    PING = "ping"
+    CHAT_SEND = "chat.send"
+    CHAT_RESUME = "chat.resume"
+
+
+# ========== 服务端消息类型 ==========
+class ServerMessageType(str, Enum):
+    """服务端发送的消息类型"""
+    CONNECTED = "connected"
+    SUBSCRIBED = "subscribed"
+    PONG = "pong"
+    TASK_EVENT = "task.event"
+    ERROR = "error"
+
+
+# ========== 错误码 ==========
+class ErrorCode(str, Enum):
+    """错误码"""
+    INVALID_MESSAGE = "INVALID_MESSAGE"
+    INVALID_MESSAGE_TYPE = "INVALID_MESSAGE_TYPE"
+    CONVERSATION_NOT_FOUND = "CONVERSATION_NOT_FOUND"
+    NOT_SUBSCRIBED = "NOT_SUBSCRIBED"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
+# ========== 消息结构定义 ==========
+class SubscribePayload(TypedDict):
+    """subscribe消息的payload"""
+    conversation_uid: str
+
+
+class ChatSendPayload(TypedDict, total=False):
+    """chat.send消息的payload"""
+    conversation_uid: str
+    message: str
+    scope: Optional[dict]
+    resource_ids: Optional[list[str]]
+    agent_id: Optional[str]
+
+
+class ChatResumePayload(TypedDict):
+    """chat.resume消息的payload"""
+    conversation_uid: str
+    message: str
+
+
+class ErrorPayload(TypedDict, total=False):
+    """error消息的payload"""
+    code: str
+    message: str
+    ref_type: Optional[str]
+    ref_id: Optional[str]
+
+
+# ========== 消息构建辅助函数 ==========
+def build_connected_message(connection_id: str) -> dict:
+    """构建connected消息"""
+    return {
+        "type": ServerMessageType.CONNECTED.value,
+        "payload": {
+            "connection_id": connection_id
+        }
+    }
+
+
+def build_subscribed_message(conversation_uid: str) -> dict:
+    """构建subscribed消息"""
+    return {
+        "type": ServerMessageType.SUBSCRIBED.value,
+        "payload": {
+            "conversation_uid": conversation_uid
+        }
+    }
+
+
+def build_pong_message() -> dict:
+    """构建pong消息"""
+    return {
+        "type": ServerMessageType.PONG.value,
+        "payload": {}
+    }
+
+
+def build_error_message(
+    code: ErrorCode | str, 
+    message: str, 
+    ref_type: Optional[str] = None,
+    ref_id: Optional[str] = None
+) -> dict:
+    """构建error消息"""
+    payload: ErrorPayload = {
+        "code": code.value if isinstance(code, ErrorCode) else code,
+        "message": message
+    }
+    if ref_type:
+        payload["ref_type"] = ref_type
+    if ref_id:
+        payload["ref_id"] = ref_id
+    
+    return {
+        "type": ServerMessageType.ERROR.value,
+        "payload": payload
+    }

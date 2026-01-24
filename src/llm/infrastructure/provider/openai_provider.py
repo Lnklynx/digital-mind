@@ -1,0 +1,117 @@
+"""OpenAI LLM Provider"""
+from typing import AsyncIterator
+import json
+import logging
+
+from openai import AsyncOpenAI
+
+from src.llm.domain.base import BaseLLM, LLMResponse, TokenUsage
+from src.llm.domain.requests import LLMRequest
+from src.llm.domain.messages import ToolCall
+from src.llm.infrastructure.converters import OpenAIConverter
+
+logger = logging.getLogger(__name__)
+
+
+class OpenAILLM(BaseLLM):
+    """OpenAI 模型适配"""
+
+    def __init__(self, api_key: str, model: str = "gpt-4o"):
+        self.client = AsyncOpenAI(api_key=api_key)
+        self.model = model
+        self._converter = OpenAIConverter()
+
+    async def _chat(self, request: LLMRequest) -> LLMResponse:
+        formatted_messages = self._converter.to_external(request.messages)
+
+        kwargs = {
+            "model": self.model,
+            "messages": formatted_messages,
+            "temperature": request.temperature
+        }
+
+        if request.tools:
+            kwargs["tools"] = request.tools
+            kwargs["tool_choice"] = "auto"
+        if request.max_tokens:
+            kwargs["max_tokens"] = request.max_tokens
+        if request.top_p:
+            kwargs["top_p"] = request.top_p
+        if request.frequency_penalty:
+            kwargs["frequency_penalty"] = request.frequency_penalty
+        if request.presence_penalty:
+            kwargs["presence_penalty"] = request.presence_penalty
+        if request.stop:
+            kwargs["stop"] = request.stop
+
+        kwargs.update(request.extra_params)
+
+        logger.info(f"[OpenAI API] 调用开始 | model={self.model}, messages_count={len(formatted_messages)}")
+        response = await self.client.chat.completions.create(**kwargs)
+        logger.info(f"[OpenAI API] 调用完成 | model={self.model}, usage={response.usage}")
+
+        message = response.choices[0].message
+        content = message.content or ""
+        tool_calls = []
+
+        if message.tool_calls:
+            for tc in message.tool_calls:
+                try:
+                    arguments = json.loads(tc.function.arguments) if isinstance(
+                        tc.function.arguments, str) else tc.function.arguments
+                    tool_calls.append(ToolCall(
+                        id=tc.id,
+                        name=tc.function.name,
+                        arguments=arguments
+                    ))
+                except Exception:
+                    continue
+
+        # 解析 usage
+        usage = None
+        if response.usage:
+            cached = 0
+            if hasattr(response.usage, 'prompt_tokens_details') and response.usage.prompt_tokens_details:
+                if hasattr(response.usage.prompt_tokens_details, 'cached_tokens'):
+                    cached = response.usage.prompt_tokens_details.cached_tokens or 0
+
+            usage = TokenUsage(
+                prompt_tokens=response.usage.prompt_tokens,
+                completion_tokens=response.usage.completion_tokens,
+                total_tokens=response.usage.total_tokens,
+                cached_tokens=cached,
+                cache_creation_tokens=0
+            )
+
+        return LLMResponse(content=content, tool_calls=tool_calls, usage=usage)
+
+    async def stream(self, request: LLMRequest) -> AsyncIterator[str]:
+        formatted_messages = self._converter.to_external(request.messages)
+
+        kwargs = {
+            "model": self.model,
+            "messages": formatted_messages,
+            "temperature": request.temperature,
+            "stream": True
+        }
+
+        if request.tools:
+            kwargs["tools"] = request.tools
+            kwargs["tool_choice"] = "auto"
+        if request.max_tokens:
+            kwargs["max_tokens"] = request.max_tokens
+        if request.top_p:
+            kwargs["top_p"] = request.top_p
+        if request.frequency_penalty:
+            kwargs["frequency_penalty"] = request.frequency_penalty
+        if request.presence_penalty:
+            kwargs["presence_penalty"] = request.presence_penalty
+        if request.stop:
+            kwargs["stop"] = request.stop
+
+        kwargs.update(request.extra_params)
+
+        stream = await self.client.chat.completions.create(**kwargs)
+        async for chunk in stream:
+            if chunk.choices and chunk.choices[0].delta.content:
+                yield chunk.choices[0].delta.content

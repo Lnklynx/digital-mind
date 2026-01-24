@@ -1,0 +1,95 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "packyapi": {
+      "api": "https://api-slb.packyapi.com",
+      "name": "PackyAPI",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "apiKey": "sk-Tw0kiaEU1d2vGjGfA9uhM0VqvmeUNqqBNMUDzXDFCv0iJFHK",
+        "baseURL": "https://api-slb.packyapi.com"
+      },
+      "models": {
+        "claude-sonnet-4.5": {
+          "id": "claude-sonnet-4-5-20250929",
+          "name": "Claude Sonnet 4.5 (PackyAPI)",
+          "temperature": true,
+          "reasoning": true,
+          "attachment": true,
+          "tool_call": true,
+          "cost": {
+            "input": 0.003,
+            "output": 0.015
+          },
+          "limit": {
+            "context": 200000,
+            "output": 8192
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "claude-haiku-4.5": {
+          "id": "claude-haiku-4-5-20251001",
+          "name": "Claude Haiku 4.5 (PackyAPI)",
+          "temperature": true,
+          "reasoning": false,
+          "attachment": true,
+          "tool_call": true,
+          "cost": {
+            "input": 0.00025,
+            "output": 0.00125
+          },
+          "limit": {
+            "context": 200000,
+            "output": 8192
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        },
+        "claude-opus-4.5": {
+          "id": "claude-opus-4-5-20251101",
+          "name": "Claude Opus 4.5 (PackyAPI)",
+          "temperature": true,
+          "reasoning": true,
+          "attachment": true,
+          "tool_call": true,
+          "cost": {
+            "input": 0.015,
+            "output": 0.075
+          },
+          "limit": {
+            "context": 200000,
+            "output": 4096
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "model": "packyapi/claude-sonnet-4.5"
+}
