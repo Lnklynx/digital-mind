@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from src._infrastructure.event import persistence_subscriber
 from src._infrastructure.websocket.api import router as websocket_router
 from src._infrastructure.websocket.infrastructure.websocket_subscriber import ws_subscriber
+from src.sandbox.infrastructure.lifecycle import SandboxLifecycleManager
 from src.agent_core.tools.api import router as tools_router
 from src.conversation.api import chat_router, conversation_router
 from src.knowledge.api import document_router, knowledge_router, vector_store_router
@@ -64,7 +65,25 @@ async def lifespan(app: FastAPI):
     ws_subscriber.start()
     logger.info("WebSocket 服务已启动")
 
+    # 初始化沙箱服务
+    sandbox_manager = None
+    try:
+        sandbox_manager = SandboxLifecycleManager(settings)
+        sandbox_service = await sandbox_manager.startup()
+        app.state.sandbox_service = sandbox_service
+        logger.info("沙箱服务已启动")
+    except Exception as e:
+        logger.error(f"沙箱服务启动失败: {e}")
+        # 根据配置决定是否继续启动
+        if settings.sandbox_executor_type not in ["mock", ""]:
+            logger.warning("沙箱服务启动失败，但应用将继续运行")
+
     yield
+
+    # 关闭沙箱服务
+    if sandbox_manager:
+        await sandbox_manager.shutdown()
+        logger.info("沙箱服务已关闭")
 
     # 停止 WebSocket 清理任务
     logger.info("WebSocket 服务已关闭")

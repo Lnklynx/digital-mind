@@ -71,6 +71,27 @@ class Settings(BaseSettings):
     langsmith_project: str = Field(default="digital-mind", validation_alias="langchain_project")
     langsmith_endpoint: str = "https://api.smith.langchain.com"
 
+    # ========== 沙箱配置 ==========
+    # 沙箱执行器类型
+    sandbox_executor_type: str = "opensandbox"  # docker | opensandbox | mock
+
+    # OpenSandbox 配置
+    opensandbox_domain: str = "localhost:8080"
+    opensandbox_api_key: str | None = None
+    opensandbox_image: str = "opensandbox/code-interpreter:v1.0.1"
+    opensandbox_timeout: int = 300
+
+    # Docker 沙箱配置（保留）
+    docker_sandbox_image: str = "python:3.10-slim"
+    docker_sandbox_memory_limit: str = "1g"
+    docker_sandbox_cpu_quota: int = 50000
+
+    # 沙箱资源限制
+    sandbox_max_containers: int = 50
+    sandbox_max_concurrent_executions: int = 20
+    sandbox_pool_min_size: int = 2
+    sandbox_pool_max_size: int = 10
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",

@@ -24,6 +24,13 @@ class SandboxLevel(str, Enum):
     STRICT = "strict"  # Docker + 额外安全特性
 
 
+class ExecutorType(str, Enum):
+    """执行器类型"""
+    DOCKER = "docker"           # 原生 Docker 实现
+    OPENSANDBOX = "opensandbox" # OpenSandbox 实现
+    MOCK = "mock"               # Mock 实现（测试用）
+
+
 class ContainerState(str, Enum):
     """容器生命周期状态"""
     CREATING = "creating"
