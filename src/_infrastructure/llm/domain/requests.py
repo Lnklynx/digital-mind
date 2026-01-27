@@ -26,14 +26,9 @@ class LLMRequest:
 class ASRRequest:
     """语音识别请求"""
     model: str
-    audio_data: bytes | None = None
-    audio_url: str | None = None
+    audio_url: str
     language: str | None = None
     format: str | None = None
-
-    def __post_init__(self):
-        if not self.audio_data and not self.audio_url:
-            raise ValueError("必须提供 audio_data 或 audio_url 中的一个")
 
 
 @dataclass

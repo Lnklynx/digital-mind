@@ -1,7 +1,4 @@
 """Qwen/DashScope ASR Provider"""
-import tempfile
-from uuid import uuid4
-
 import dashscope
 from dashscope.audio.asr import Transcription
 
@@ -15,43 +12,17 @@ logger = get_logger(__name__)
 class QwenASR(BaseASR):
     """阿里云 Qwen 语音识别（支持 paraformer 和 qwen3-asr 系列）"""
 
-    def __init__(self, api_key: str, model: str = "qwen3-asr-flash", storage=None):
+    def __init__(self, api_key: str, model: str = "qwen3-asr-flash"):
         self.api_key = api_key
         self.model = model
-        self.storage = storage
 
     async def _transcribe(self, request: ASRRequest) -> ModelResponse:
         """转录音频数据"""
-        # 获取音频 URL
-        file_url = await self._get_audio_url(request)
-
         # 根据模型类型选择不同的 API
         if self.model.startswith("qwen3-asr"):
-            return await self._transcribe_qwen3(file_url, request.language)
+            return await self._transcribe_qwen3(request.audio_url, request.language)
         else:
-            return await self._transcribe_paraformer(file_url)
-
-    async def _get_audio_url(self, request: ASRRequest) -> str:
-        """获取音频 URL（优先使用提供的 URL，否则上传到 OSS）"""
-        # 优先使用 audio_url（如果提供了）
-        if request.audio_url:
-            logger.info(f"Using provided audio URL: {request.audio_url}")
-            return request.audio_url
-
-        # 如果配置了 OSS 存储，上传到 OSS 获取公网 URL
-        if self.storage is not None and hasattr(self.storage, 'get_public_url'):
-            key = f"audio/{uuid4().hex}.wav"
-            self.storage.put_object(key, request.audio_data, content_type="audio/wav")
-            file_url = self.storage.get_public_url(key)
-            logger.info(f"Uploaded audio to OSS: {file_url}")
-            return file_url
-
-        # 降级方案：使用本地文件
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-            f.write(request.audio_data)
-            temp_path = f.name
-        logger.warning("Using local file path, may not work properly")
-        return f"file://{temp_path}"
+            return await self._transcribe_paraformer(request.audio_url)
 
     async def _transcribe_qwen3(self, audio_url: str, language: str | None) -> ModelResponse:
         """使用 qwen3-asr 系列模型进行识别"""

@@ -147,10 +147,6 @@ class ModelBroker:
             **(config.config or {})
         }
 
-        # 如果是 QwenASR 并且有存储配置，传递 storage
-        if cls == QwenASR and self._storage is not None:
-            all_params["storage"] = self._storage
-
         kwargs = {k: v for k, v in all_params.items() if k in valid_keys and v is not None}
 
         return cls(**kwargs)  # type: ignore[call-arg]

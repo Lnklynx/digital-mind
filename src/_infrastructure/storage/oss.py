@@ -15,12 +15,17 @@ class OSSStorage(ObjectStorage):
             bucket: str,
             endpoint: str,
             region: str = "cn-hangzhou",
+            use_https: bool = True,
     ):
         auth = oss2.Auth(access_key_id, access_key_secret)
-        self.bucket_obj = oss2.Bucket(auth, endpoint, bucket)
+        # 使用 HTTPS 协议
+        protocol = "https" if use_https else "http"
+        full_endpoint = f"{protocol}://{endpoint}"
+        self.bucket_obj = oss2.Bucket(auth, full_endpoint, bucket)
         self.bucket = bucket
         self.endpoint = endpoint
         self.region = region
+        self.use_https = use_https
 
     def put_object(
             self, key: str, data: bytes, content_type: str = "application/octet-stream"
@@ -35,11 +40,14 @@ class OSSStorage(ObjectStorage):
 
     def get_public_url(self, key: str) -> str:
         """获取公网访问 URL（bucket 需要设置为公共读）"""
-        return f"https://{self.bucket}.{self.endpoint}/{key}"
+        protocol = "https" if self.use_https else "http"
+        return f"{protocol}://{self.bucket}.{self.endpoint}/{key}"
 
     def presign_put(self, key: str, content_type: str, expires: int = 3600) -> str:
         """生成预签名上传 URL"""
-        return self.bucket_obj.sign_url("PUT", key, expires)
+        # 将 Content-Type 包含在签名中，确保上传时使用相同的 Content-Type
+        headers = {'Content-Type': content_type}
+        return self.bucket_obj.sign_url("PUT", key, expires, headers=headers)
 
     def presign_get(self, key: str, expires: int = 3600) -> str:
         """生成预签名下载 URL"""

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter
 
 from src._shared.kernel.responses import StandardResponse, success_response
 from src.speech.application.speech_service import speech_service
@@ -14,39 +14,13 @@ from ..._shared.kernel.context_var import user_info
 router = APIRouter(prefix="/speech", tags=["speech"])
 
 
-@router.post("/transcribe", response_model=StandardResponse[TranscribeResponse])
-async def transcribe(
-        file: UploadFile = File(...),
-        language: str | None = Form(None),
-):
-    """
-    上传音频文件进行语音识别
-
-    - **file**: 音频文件（支持 WAV、MP3 等格式）
-    - **language**: 语言代码（可选，如 'zh', 'en'）
-    """
-    audio_data = await file.read()
-    result = await speech_service.transcribe(audio_data, language)
-    return success_response(data=TranscribeResponse(text=result.content))
-
-
 @router.post("/transcribe-from-url", response_model=StandardResponse[TranscribeResponse])
 async def transcribe_from_url(
         request: TranscribeFromUrlRequest,
 ):
-    """
-    通过音频 URL 进行语音识别（推荐使用此接口）
-
-    前端流程：
-    1. 调用 /speech/presign-upload 获取预签名上传 URL
-    2. 前端直接上传音频到 OSS
-    3. 使用返回的 public_url 调用此接口进行识别
-
-    - **audio_url**: 音频文件的公网 URL（必须可公开访问）
-    - **language**: 语言代码（可选，如 'zh', 'en'）
-    """
+    """ 通过音频 URL 进行语音识别（推荐使用此接口）"""
     result = await speech_service.transcribe_from_url(request.audio_url, request.language)
-    return success_response(data=TranscribeResponse(text=result.content))
+    return success_response(data=TranscribeResponse(text=result.text))
 
 
 @router.post("/presign-upload", response_model=StandardResponse[PresignUploadResponse])
