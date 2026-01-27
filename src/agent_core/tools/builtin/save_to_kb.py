@@ -6,7 +6,7 @@ import re
 from typing import Dict, Any, Optional
 
 from src._infrastructure.database import async_session
-from src._infrastructure.llm import LLMRequest, ModelClient
+from src._infrastructure.llm import LLMRequest, get_model_client
 from src._shared.domain import ChatMessage
 from src._shared.kernel.context_var import get_current_user_id
 from src._shared.utils.logger import get_logger
@@ -125,7 +125,7 @@ class SaveToKnowledgeBaseTool(Tool):
                 model=model,
                 messages=[ChatMessage.user(prompt)],
             )
-            response = await ModelClient.chat(request)
+            response = await get_model_client().chat(request)
 
             if response.usage:
                 await usage_service.record(

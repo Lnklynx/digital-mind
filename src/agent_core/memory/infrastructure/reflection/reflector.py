@@ -115,7 +115,7 @@ class MemoryReflector:
                 "importance": max(memory1.importance, memory2.importance)
             }
 
-        from src._infrastructure.llm import LLMRequest, ModelClient
+        from src._infrastructure.llm import LLMRequest, get_model_client
         from src._shared.domain import ChatMessage
 
         prompt = MEMORY_MERGE_PROMPT.format(
@@ -130,7 +130,7 @@ class MemoryReflector:
         )
 
         try:
-            response = await ModelClient.chat(request)
+            response = await get_model_client().chat(request)
             content = response.content.strip()
 
             if "```json" in content:

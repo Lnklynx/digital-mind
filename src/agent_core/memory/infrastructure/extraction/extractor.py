@@ -63,7 +63,7 @@ class MemoryExtractor:
 
     async def _call_llm(self, conversation: str) -> list[dict]:
         """调用 LLM 提取记忆"""
-        from src._infrastructure.llm import LLMRequest, ModelClient
+        from src._infrastructure.llm import LLMRequest, get_model_client
         from src._shared.domain import ChatMessage
 
         prompt = MEMORY_EXTRACTION_PROMPT.format(conversation=conversation)
@@ -74,7 +74,7 @@ class MemoryExtractor:
         )
 
         try:
-            response = await ModelClient.chat(request)
+            response = await get_model_client().chat(request)
             content = response.content.strip()
 
             if "```json" in content:
