@@ -23,7 +23,7 @@ from src._infrastructure.event import (
     UsageMeta,
     event_bus,
 )
-from src.usage import UsageService
+from src.usage.application.usage_service import usage_service
 from src._shared.utils.logger import get_logger
 
 if TYPE_CHECKING:
@@ -61,7 +61,7 @@ class Agent:
         self._tools = tool_registry
         self._prompt = prompt_builder
         self._conversation_service = conversation_service
-        self._current_conversation_uid: str | None = None
+        self._current_conversation_id: str | None = None
 
         # 创建执行器（只传递配置）
         self._executor = AgentExecutor(config=config)
@@ -99,7 +99,7 @@ class Agent:
         logger.info(f"开始执行任务: {task.task_id}")
 
         # 保存当前会话ID，用于获取用量信息
-        self._current_conversation_uid = task.conversation_uid
+        self._current_conversation_id = task.conversation_id
 
         # 创建执行服务
         services = ExecutionServices(
@@ -139,7 +139,7 @@ class Agent:
                     task_id,
                     TaskEvent(
                         task_id=task_id,
-                        conversation_uid=agent._current_conversation_uid,
+                        conversation_id=agent._current_conversation_id,
                         event_type=EventType.STATUS_LLM_CALLING,
                         data=LLMStatusData(message="正在调用 LLM..."),
                     ),
@@ -162,7 +162,7 @@ class Agent:
                     task_id,
                     TaskEvent(
                         task_id=task_id,
-                        conversation_uid=agent._current_conversation_uid,
+                        conversation_id=agent._current_conversation_id,
                         event_type=EventType.STATUS_TOOL_EXECUTING,
                         data=ToolStatusData(
                             tool_name=tool_name,
@@ -184,7 +184,7 @@ class Agent:
                     task_id,
                     TaskEvent(
                         task_id=task_id,
-                        conversation_uid=agent._current_conversation_uid,
+                        conversation_id=agent._current_conversation_id,
                         event_type=EventType.CONTENT_TOOL_RESULT,
                         data=ToolResultData(
                             tool_name=tool_name,
@@ -197,29 +197,29 @@ class Agent:
 
             async def on_message_persist(
                     self,
-                    conversation_uid: str,
+                    conversation_id: str,
                     message: ChatMessage
             ) -> None:
-                if not conversation_uid:
+                if not conversation_id:
                     return
 
                 try:
-                    await agent._conversation_service.add_chat_message(conversation_uid, message)
+                    await agent._conversation_service.add_chat_message(conversation_id, message)
                     logger.info(f"持久化消息成功 | role: {message.role}")
                 except Exception as e:
                     logger.error(f"持久化消息失败 | error: {e}", exc_info=True)
 
             async def on_usage_record(
                     self,
-                    conversation_uid: str,
+                    conversation_id: str,
                     model: str,
                     usage: dict,
                     task_id: str,
                     iteration: int,
             ) -> None:
                 try:
-                    await UsageService.record(
-                        conversation_uid=conversation_uid,
+                    await usage_service.record(
+                        conversation_id=conversation_id,
                         model=model,
                         usage=usage,
                         task_id=task_id,
@@ -237,7 +237,7 @@ class Agent:
             task_id: 任务ID
             event: 任务事件
         """
-        if task_id and event_bus.has_subscribers(task_id):
+        if task_id:
             await event_bus.emit(event)
 
     async def _emit_thought_event(self, task_id: str, response):
@@ -254,9 +254,9 @@ class Agent:
 
         # 构建metadata（包含用量信息）
         metadata = None
-        if self._current_conversation_uid:
+        if self._current_conversation_id:
             try:
-                session_total = await UsageService.get_session_total(self._current_conversation_uid)
+                session_total = await usage_service.get_session_total(self._current_conversation_id)
                 metadata = EventMetadata(
                     usage=UsageMeta(
                         session_total=session_total,
@@ -270,7 +270,7 @@ class Agent:
             task_id,
             TaskEvent(
                 task_id=task_id,
-                conversation_uid=self._current_conversation_uid,
+                conversation_id=self._current_conversation_id,
                 event_type=EventType.CONTENT_AGENT_THOUGHT,
                 data=AgentThoughtData(
                     text=response.content if response.content else None,
@@ -292,9 +292,9 @@ class Agent:
         if content:
             # 构建metadata（包含用量信息）
             metadata = None
-            if self._current_conversation_uid:
+            if self._current_conversation_id:
                 try:
-                    session_total = await UsageService.get_session_total(self._current_conversation_uid)
+                    session_total = await usage_service.get_session_total(self._current_conversation_id)
                     metadata = EventMetadata(
                         usage=UsageMeta(
                             session_total=session_total,
@@ -308,7 +308,7 @@ class Agent:
                 task_id,
                 TaskEvent(
                     task_id=task_id,
-                    conversation_uid=self._current_conversation_uid,
+                    conversation_id=self._current_conversation_id,
                     event_type=EventType.CONTENT_MESSAGE_FINAL,
                     data=FinalAnswerData(
                         content=content,

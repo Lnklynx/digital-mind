@@ -104,7 +104,7 @@ class EventType:
     CONTENT_USER_MESSAGE = "content.user.message"
 
     # 内容事件：Agent思考过程
-    CONTENT_AGENT_THOUGHT = "content.agent_core.thought"
+    CONTENT_AGENT_THOUGHT = "content.agent.thought"
 
     # 内容事件：最终答案
     CONTENT_MESSAGE_FINAL = "content.message.final"
@@ -143,9 +143,9 @@ EventData = EventDataUnion
 class TaskEvent:
     """强类型的任务事件"""
 
-    def __init__(self, task_id: str, conversation_uid: str, event_type: str, data: EventDataUnion):
+    def __init__(self, task_id: str, conversation_id: str, event_type: str, data: EventDataUnion):
         self.task_id = task_id
-        self.conversation_uid = conversation_uid
+        self.conversation_id = conversation_id
         self.event_type = event_type
         self.timestamp = datetime.now()
         self.data = data

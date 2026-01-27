@@ -36,7 +36,7 @@ class KnowledgeBaseSearchTool(Tool):
             ctx: ToolExecutionContext | None = None,
             **kwargs
     ) -> ToolResult:
-        from ...knowledge.infrastructure.engine.retriever import get_retrieval_service
+        from src.knowledge.infrastructure.engine.retriever import get_retrieval_service
 
         # 从 context 获取检索范围
         search_scope = (ctx.search_scope if ctx else None) or {}
@@ -49,11 +49,11 @@ class KnowledgeBaseSearchTool(Tool):
 
             # 根据 mode 选择正确的 ID 列表
             if mode == "documents":
-                doc_uids = search_scope.get("document_ids", [])
-                results = await retrieval_service.search(query=query, doc_uids=doc_uids, top_k=top_k)
+                doc_ids = search_scope.get("document_ids", [])
+                results = await retrieval_service.search(query=query, doc_ids=doc_ids, top_k=top_k)
             elif mode == "knowledge_base":
-                kb_uids = search_scope.get("kb_ids", [])
-                results = await retrieval_service.search(query=query, kb_uids=kb_uids, top_k=top_k)
+                kb_ids = search_scope.get("kb_ids", [])
+                results = await retrieval_service.search(query=query, kb_ids=kb_ids, top_k=top_k)
             else:  # auto / all / 其他
                 results = await retrieval_service.search(query=query, top_k=top_k)
 
@@ -62,7 +62,7 @@ class KnowledgeBaseSearchTool(Tool):
                     "content": res.content,
                     "score": res.score,
                     "metadata": res.metadata,
-                    "source_id": res.document_uid
+                    "source_id": res.document_id
                 }
                 for res in results
             ]

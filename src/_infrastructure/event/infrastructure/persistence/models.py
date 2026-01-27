@@ -19,13 +19,13 @@ from src._infrastructure.database.base import SQLModelBase
 class TaskEventModel(SQLModelBase, table=True):
     """任务事件日志"""
 
-    __tablename__ = "sys_task_event"
+    __tablename__ = "apex_event"
 
-    event_uid: str = Field(
+    event_id: str = Field(
         default_factory=lambda: uuid4().hex, index=True, unique=True
     )
     task_id: str = Field(index=True, description="任务ID")
-    conversation_uid: str = Field(index=True, description="会话UID（冗余字段，便于查询）")
+    conversation_id: str = Field(index=True, description="会话ID（冗余字段，便于查询）")
     event_type: str = Field(index=True, max_length=100, description="事件类型")
     event_data: Dict[str, Any] = Field(
         sa_column=Column(JSONB, nullable=False), description="事件数据（JSONB）"

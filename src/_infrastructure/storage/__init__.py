@@ -7,7 +7,22 @@
 """
 
 from .base import ObjectStorage
-from .minio import MinIOStorage
-from .oss import OSSStorage
+from .minio import MinIOStorage, get_minio_storage
+from .oss import OSSStorage, get_oss_storage
 
-__all__ = ["ObjectStorage", "MinIOStorage", "OSSStorage"]
+
+def get_storage() -> ObjectStorage:
+    """获取当前配置的存储客户端（单例）"""
+    from src._infrastructure.config import get_settings
+    settings = get_settings()
+
+    if settings.storage_type == "oss":
+        storage = get_oss_storage()
+        if storage is None:
+            raise ValueError("OSS 配置不完整，请检查环境变量")
+        return storage
+    else:
+        return get_minio_storage()
+
+
+__all__ = ["ObjectStorage", "MinIOStorage", "OSSStorage", "get_storage", "get_minio_storage", "get_oss_storage"]

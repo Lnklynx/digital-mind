@@ -15,7 +15,7 @@ from src._infrastructure.database.base import SQLModelBase
 class KnowledgeBaseType(str, Enum):
     """知识库类型，决定了其底层的索引和检索策略"""
 
-    GENERAL = "general"  # 通用文本
+    TEXT = "text"  # 通用文本
     CODE = "code"  # 代码库（可能包含 AST 解析）
     MIXED = "mixed"  # 多模态混合
     IMAGE = "image"  # 纯图库
@@ -28,14 +28,14 @@ class KnowledgeBase(SQLModelBase, table=True):
     作为 Document 的容器，定义了数据如何被处理（Processing Pipeline）和检索。
     """
 
-    __tablename__ = "apex_knowledge_base"
+    __tablename__ = "kb_base"
 
-    kb_uid: str = Field(default_factory=lambda: uuid4().hex, index=True, unique=True)
+    kb_id: str = Field(default_factory=lambda: uuid4().hex, index=True, unique=True)
 
     name: str = Field(index=True)
     description: Optional[str] = None
 
-    kb_type: KnowledgeBaseType = Field(default=KnowledgeBaseType.GENERAL)
+    kb_type: KnowledgeBaseType = Field(default=KnowledgeBaseType.TEXT)
 
     engine_config: Dict[str, Any] = Field(
         default={},
@@ -45,20 +45,20 @@ class KnowledgeBase(SQLModelBase, table=True):
 
     extra: Dict[str, Any] = Field(default={}, sa_column=Column(JSONB, nullable=False))
 
-    user_id: Optional[int] = Field(default=None, index=True)
+    user_id: Optional[str] = Field(default=None, index=True)
 
 
 class Document(SQLModelBase, table=True):
     """文档元数据"""
 
-    __tablename__ = "biz_document"
+    __tablename__ = "kb_document"
 
-    document_uid: str = Field(
+    document_id: str = Field(
         default_factory=lambda: uuid4().hex, index=True, unique=True
     )
-    user_id: Optional[int] = Field(default=None, index=True)
+    user_id: Optional[str] = Field(default=None, index=True)
 
-    kb_id: Optional[int] = Field(default=None, index=True, description="所属知识库ID")
+    kb_id: Optional[str] = Field(default=None, index=True, description="所属知识库ID")
 
     name: str
     source_type: str = Field(max_length=20)  # url / file / text / api
@@ -77,10 +77,10 @@ class Document(SQLModelBase, table=True):
 class DocumentChunk(SQLModelBase, table=True):
     """文档分块"""
 
-    __tablename__ = "biz_document_chunk"
+    __tablename__ = "kb_document_chunk"
 
-    chunk_uid: str = Field(default_factory=lambda: uuid4().hex, index=True, unique=True)
-    document_id: int = Field(index=True)
+    chunk_id: str = Field(default_factory=lambda: uuid4().hex, index=True, unique=True)
+    document_id: str = Field(index=True)
     chunk_index: int = Field(index=True)
     content: str
 

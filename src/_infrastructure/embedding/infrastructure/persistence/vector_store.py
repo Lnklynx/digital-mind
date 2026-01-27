@@ -1,4 +1,5 @@
 import chromadb
+
 from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -10,7 +11,7 @@ class VectorStore:
     当前使用 Docker 部署的 Chroma HTTP 服务，而不是本地文件持久化。
     """
 
-    DEFAULT_COLLECTION_NAME = "documents"
+    DEFAULT_COLLECTION_NAME = "common"
 
     def __init__(self, host: str = "localhost", port: int = 8000, collection_name: str = DEFAULT_COLLECTION_NAME):
         # 通过 HTTP 客户端连接 Chroma 服务
@@ -129,16 +130,16 @@ class VectorStore:
             where={"source_id": source_id}
         )
 
-    def delete_by_document_uid(self, document_uid: str):
-        """根据 document_uid 删除向量库中该文档的所有 chunks"""
+    def delete_by_document_id(self, document_id: str):
+        """根据 document_id 删除向量库中该文档的所有 chunks"""
         self._ensure_collection()
 
-        logger.info(f"[VectorStore] 删除文档的所有向量数据 | document_uid: {document_uid}")
+        logger.info(f"[VectorStore] 删除文档的所有向量数据 | document_id: {document_id}")
 
-        # 按元数据中的 document_uid 过滤删除
-        self.collection.delete(where={"document_uid": document_uid})
+        # 按元数据中的 document_id 过滤删除
+        self.collection.delete(where={"document_id": document_id})
 
-        logger.info(f"[VectorStore] 已删除 document_uid={document_uid} 的所有向量数据")
+        logger.info(f"[VectorStore] 已删除 document_id={document_id} 的所有向量数据")
 
     def update_documents(
             self,
@@ -207,3 +208,31 @@ class VectorStore:
     def persist(self):
         """持久化数据（PersistentClient 自动持久化，此方法保留以保持兼容性）"""
         pass
+
+
+# ========== 模块级单例 ==========
+
+_vector_store: VectorStore | None = None
+
+
+def get_vector_store(collection_name: str | None = None) -> VectorStore:
+    """获取向量数据库客户端（模块级单例）"""
+    global _vector_store
+    from src._infrastructure.config import get_settings
+    settings = get_settings()
+
+    if _vector_store is None:
+        _vector_store = VectorStore(
+            host=settings.chroma_host,
+            port=settings.chroma_port,
+            collection_name=collection_name or VectorStore.DEFAULT_COLLECTION_NAME
+        )
+    elif collection_name and _vector_store._collection_name != collection_name:
+        # 如果请求了不同的 collection，则切换（注意：VectorStore 内部有切换逻辑，这里也可以直接返回）
+        _vector_store._ensure_collection(collection_name)
+
+    return _vector_store
+
+
+# 全局实例导出
+vector_store = get_vector_store()

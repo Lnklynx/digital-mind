@@ -23,6 +23,19 @@ class ColoredFormatter(logging.Formatter):
         return super().format(record)
 
 
+def parse_log_level(level_str: str) -> int:
+    """解析日志级别字符串为 logging 级别常量"""
+    level_map = {
+        'DEBUG': logging.DEBUG,
+        'INFO': logging.INFO,
+        'WARNING': logging.WARNING,
+        'WARN': logging.WARNING,
+        'ERROR': logging.ERROR,
+        'CRITICAL': logging.CRITICAL,
+    }
+    return level_map.get(level_str.upper(), logging.INFO)
+
+
 def setup_logger(
         name: str = "digital-mind",
         level: int = logging.INFO,
@@ -116,7 +129,8 @@ def setup_logger(
         )
         llm_handler.setLevel(logging.INFO)
         llm_handler.setFormatter(file_formatter)
-        llm_handler.addFilter(lambda record: record.name.startswith('src.llm'))
+        # 修正过滤器：匹配 LLM 相关模块（包括 src._infrastructure.llm）
+        llm_handler.addFilter(lambda record: 'llm' in record.name.lower())
         root_logger.addHandler(llm_handler)
 
     return logger

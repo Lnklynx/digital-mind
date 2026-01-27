@@ -5,6 +5,7 @@
 from datetime import datetime
 
 from src._shared.utils.logger import get_logger
+from src.agent_core.agent.prompts import SystemPrompts
 
 logger = get_logger(__name__)
 
@@ -39,7 +40,7 @@ class PromptBuilder:
             self,
             current_query: str,
             iteration: int = 0,
-            user_id: int | None = None,
+            user_id: str | None = None,
     ) -> str:
         """构建完整的系统Prompt
 
@@ -80,7 +81,9 @@ class PromptBuilder:
             注入参数后的系统提示词
         """
         now = datetime.now()
-        return prompt.format(
+
+
+        return SystemPrompts.AGENT_SYSTEM_MESSAGE.format(
             date=now.strftime("%Y-%m-%d"),
             time=now.strftime("%H:%M"),
             weekday=now.strftime("%A"),
@@ -89,7 +92,7 @@ class PromptBuilder:
             region="CN",
         )
 
-    async def _inject_memory(self, query: str, user_id: int) -> str:
+    async def _inject_memory(self, query: str, user_id: str) -> str:
         """注入记忆上下文
 
         Args:

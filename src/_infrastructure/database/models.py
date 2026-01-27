@@ -22,7 +22,7 @@ from .base import SQLModelBase
 class User(SQLModelBase, table=True):
     """用户（预留，当前可选用）"""
 
-    __tablename__ = "sys_user"
+    __tablename__ = "apex_user"
 
-    user_uid: str = Field(default_factory=lambda: uuid4().hex, index=True, unique=True)
+    user_id: str = Field(default_factory=lambda: uuid4().hex, index=True, unique=True)
     name: Optional[str] = None

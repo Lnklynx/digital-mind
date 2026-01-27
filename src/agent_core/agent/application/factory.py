@@ -4,20 +4,20 @@
 """
 from typing import TYPE_CHECKING
 
-from src.agent_core.agent.config.loader import AgentConfigLoader
-from src.agent_core.agent.config.schema import AgentConfig
+from src._shared.utils.logger import get_logger
 from src.agent_core.agent.application.agent import Agent
+from src.agent_core.agent.config.schema import AgentConfig
+from src.agent_core.agent.infrastructure.persistence.agent_config_repo import AgentConfigRepositoryImpl
 from src.agent_core.agent.infrastructure.prompt_builder import PromptBuilder
 from src.agent_core.context import ContextManager
 from src.agent_core.context.domain.compression import SummaryCompressionStrategy
 from src.agent_core.context.types import ContextConfig
 from src.agent_core.memory.application.memory_service import MemoryApplicationService
 from src.agent_core.tools.core.registry import ToolRegistry
-from src._shared.utils.logger import get_logger
+from src.conversation.application.conversation_service import convo_service
 
 if TYPE_CHECKING:
     from src.conversation import ConversationService
-    from src.agent_core.memory.domain.ports import EmbeddingStore
 
 logger = get_logger(__name__)
 
@@ -31,44 +31,42 @@ class AgentFactory:
     3. 组装完整的Agent实例
 
     特点：
-    - 接收基础设施依赖（VectorStore, ConversationService）
+    - 接收基础设施依赖（VectorStore, ConversationService, ConfigRepository）
     - 为每个Agent创建独立的组件实例
     - 配置驱动的构建过程
     """
 
-    def __init__(
-            self,
-            vector_store: "EmbeddingStore" = None,
-            conversation_service: "ConversationService" = None,
-    ):
+    def __init__(self):
         """初始化Agent工厂
 
-        Args:
-            vector_store: 向量存储（用于记忆服务）
-            conversation_service: 会话服务（用于消息持久化）
         """
-        self._vector_store = vector_store
-        self._conversation_service = conversation_service
+        self._conversation_service = convo_service
+        self._config_repository = AgentConfigRepositoryImpl()
 
         logger.info("AgentFactory初始化完成")
+
+    @property
+    def _vector_store(self):
+        from src._infrastructure.embedding.infrastructure.persistence.vector_store import get_vector_store
+        return get_vector_store()
 
     async def create(
             self,
             agent_id: str,
-            user_id: int | None = None,
-            conversation_uid: str | None = None,
+            user_id: str | None = None,
+            conversation_id: str | None = None,
     ) -> Agent:
         """从配置创建Agent实例
 
         Args:
             agent_id: Agent ID
             user_id: 用户ID（用于记忆服务）
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
 
         Returns:
             完整的Agent实例
         """
-        logger.info(f"开始创建Agent | agent_id: {agent_id}, user_id: {user_id}, conversation_uid: {conversation_uid}")
+        logger.info(f"开始创建Agent | agent_id: {agent_id}, user_id: {user_id}, conversation_id: {conversation_id}")
 
         # 1. 加载配置
         config = await self._load_config(agent_id)
@@ -80,7 +78,7 @@ class AgentFactory:
         memory_service = await self._build_memory_service(config, user_id)
 
         # 4. 构建工具注册表（Agent专属）
-        tool_registry = await self._build_tool_registry(config, context_manager, user_id, conversation_uid)
+        tool_registry = await self._build_tool_registry(config, context_manager, user_id, conversation_id)
 
         # 5. 构建Prompt构建器
         prompt_builder = self._build_prompt_builder(config, memory_service)
@@ -114,16 +112,25 @@ class AgentFactory:
         Returns:
             AgentConfig实例
         """
-        try:
-            config = await AgentConfigLoader.load_by_id(agent_id)
+        # 1. 尝试通过agent_id加载配置
+        config = await self._config_repository.find_by_id(agent_id)
+        if config:
             logger.info(f"配置加载成功 | agent_id: {agent_id}")
             return config
-        except Exception as e:
-            logger.warning(
-                f"加载Agent配置失败，使用默认配置 | agent_id: {agent_id}, error: {e}"
-            )
-            # 如果加载失败，尝试使用默认配置
-            return await AgentConfigLoader.load_default()
+
+        # 2. 尝试加载默认配置
+        logger.warning(f"Agent配置不存在，尝试使用默认配置 | agent_id: {agent_id}")
+        default_config = await self._config_repository.find_default()
+        if default_config:
+            logger.info("使用默认Agent配置")
+            return default_config
+
+        # 3. 如果都没有，创建硬编码的默认配置
+        logger.warning("默认Agent配置也不存在，使用硬编码默认配置")
+        return AgentConfig.create_default(
+            agent_id="default",
+            name="Default Agent",
+        )
 
     def _build_context_manager(self, config: AgentConfig) -> ContextManager:
         """构建上下文服务（Agent专属）
@@ -158,9 +165,9 @@ class AgentFactory:
             max_connections=settings.redis_max_connections,
         )
 
-        # 创建工具结果摘要器
+        # 创建工具结果摘要器（使用配置中的模型）
         from src.agent_core.context.infrastructure.summarizer import ToolResultSummarizer
-        tool_summarizer = ToolResultSummarizer(model="qwen-turbo")
+        tool_summarizer = ToolResultSummarizer(model=agent_context_config.model)
 
         # 创建Agent专属的ContextManager
         context_manager = ContextManager(
@@ -180,7 +187,7 @@ class AgentFactory:
     async def _build_memory_service(
             self,
             config: AgentConfig,
-            user_id: int | None,
+            user_id: str | None,
     ) -> MemoryApplicationService | None:
         """构建记忆服务（Agent专属，可选）
 
@@ -205,10 +212,10 @@ class AgentFactory:
             return None
 
         try:
-            # 创建Agent专属的MemoryApplicationService
+            # 创建Agent专属的MemoryApplicationService（使用配置中的模型）
             memory_service = MemoryApplicationService(
                 embedding_store=self._vector_store,
-                llm_model=config.model,
+                llm_model=config.memory.model,
                 enable_reflection=True,
             )
 
@@ -227,8 +234,8 @@ class AgentFactory:
             self,
             config: AgentConfig,
             context_manager: ContextManager,
-            user_id: int | None = None,
-            conversation_uid: str | None = None,
+            user_id: str | None = None,
+            conversation_id: str | None = None,
     ) -> ToolRegistry:
         """构建工具注册表（Agent专属）
 
@@ -236,7 +243,7 @@ class AgentFactory:
             config: Agent配置
             context_manager: 上下文管理器
             user_id: 用户ID（用于加载用户自定义工具）
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
 
         Returns:
             ToolRegistry实例
@@ -306,7 +313,7 @@ class AgentFactory:
     async def _register_custom_tools(
             self,
             tool_registry: ToolRegistry,
-            user_id: int,
+            user_id: str,
     ) -> None:
         """注册用户自定义工具
 

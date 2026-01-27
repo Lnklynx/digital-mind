@@ -2,9 +2,11 @@
 import importlib
 from typing import Any
 
-from src.agent_core.tools.infrastructure.models import AgentTool
-from src.agent_core.tools.base import AbstractToolAdapter, ToolExecutionRequest, ToolExecutionResponse
+from src._infrastructure.embedding.infrastructure.persistence.vector_store import vector_store
 from src._shared.utils.logger import get_logger
+from src.agent_core.tools.base import AbstractToolAdapter, ToolExecutionRequest, ToolExecutionResponse
+from src.agent_core.tools.infrastructure.models import AgentTool
+from src.knowledge.infrastructure.engine.retriever import kb_retrieval_service
 
 logger = get_logger(__name__)
 
@@ -14,11 +16,9 @@ class SystemToolAdapter(AbstractToolAdapter):
 
     def _get_dependencies(self) -> dict:
         """懒加载获取依赖"""
-        from src._interfaces.api.dependencies import get_vector_store
-        from src.knowledge.infrastructure.engine.retriever import get_retrieval_service
         return {
-            "vector_store": get_vector_store(),
-            "knowledge_retrieval_service": get_retrieval_service(),
+            "vector_store": vector_store,
+            "knowledge_retrieval_service": kb_retrieval_service,
         }
 
     def _get_tool_class(self, class_path: str) -> Any:

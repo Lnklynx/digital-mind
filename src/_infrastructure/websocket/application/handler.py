@@ -1,18 +1,16 @@
 """WebSocket 消息处理和路由"""
 
 import json
-from typing import TYPE_CHECKING, Optional
+from typing import Optional
 
-from src._shared.utils.logger import get_logger
 from src._infrastructure.websocket.application.protocols import (
     ClientMessageType,
     ErrorCode,
     build_error_message,
 )
-
-if TYPE_CHECKING:
-    from src._infrastructure.websocket.infrastructure.ws_manager import WebSocketManager
-    from src.conversation import Orchestrator
+from src._infrastructure.websocket.infrastructure.ws_manager import ws_manager
+from src._shared.utils.logger import get_logger
+from src.conversation.application.chatorchestrator import chat_orchestrator
 
 logger = get_logger(__name__)
 
@@ -34,24 +32,19 @@ class WebSocketHandler:
     CLEANUP_INTERVAL = 30.0
 
     def __init__(
-        self,
-        ws_manager: "WebSocketManager",
-        chat_service: Optional["Orchestrator"] = None,
-    ):
+            self):
         self._ws_manager = ws_manager
-        self._chat_service = chat_service
+        self._chat_service = chat_orchestrator
 
     # ========== 连接生命周期 ==========
 
     async def handle_connect(
-        self,
-        websocket,
-        user_id: int = 1,
-        device_id: Optional[str] = None
+            self,
+            websocket,
+            user_id: str = "1",
+            device_id: Optional[str] = None
     ):
         """处理新连接"""
-        from src._infrastructure.websocket.domain import Connection
-
         conn = await self._ws_manager.connect(websocket, user_id, device_id)
 
         # 发送连接确认
@@ -126,24 +119,24 @@ class WebSocketHandler:
 
     async def _handle_subscribe(self, connection_id: str, payload: dict) -> None:
         """处理订阅请求"""
-        conversation_uid = payload.get("conversation_uid")
-        if not conversation_uid:
+        conversation_id = payload.get("conversation_id")
+        if not conversation_id:
             await self._send_error(
                 connection_id,
                 ErrorCode.INVALID_MESSAGE,
-                "Missing conversation_uid",
+                "Missing conversation_id",
                 ref_type=ClientMessageType.SUBSCRIBE.value
             )
             return
 
-        await self._ws_manager.subscribe(connection_id, conversation_uid)
+        await self._ws_manager.subscribe(connection_id, conversation_id)
 
         # 发送订阅确认
         await self._ws_manager.send(
             connection_id,
             {
                 "type": "subscribed",
-                "payload": {"conversation_uid": conversation_uid}
+                "payload": {"conversation_id": conversation_id}
             }
         )
 
@@ -163,25 +156,25 @@ class WebSocketHandler:
             )
             return
 
-        conversation_uid = payload.get("conversation_uid")
+        conversation_id = payload.get("conversation_id")
         message = payload.get("message")
 
-        if not conversation_uid or not message:
+        if not conversation_id or not message:
             await self._send_error(
                 connection_id,
                 ErrorCode.INVALID_MESSAGE,
-                "Missing conversation_uid or message",
+                "Missing conversation_id or message",
                 ref_type=ClientMessageType.CHAT_SEND.value
             )
             return
 
         # 检查是否订阅了该会话
         conn = self._ws_manager.get_connection(connection_id)
-        if not conn or conn.subscription != conversation_uid:
+        if not conn or conn.subscription != conversation_id:
             await self._send_error(
                 connection_id,
                 ErrorCode.NOT_SUBSCRIBED,
-                f"Not subscribed to conversation: {conversation_uid}",
+                f"Not subscribed to conversation: {conversation_id}",
                 ref_type=ClientMessageType.CHAT_SEND.value
             )
             return
@@ -190,11 +183,11 @@ class WebSocketHandler:
         from src._interfaces.api.schemas.request import ChatRequest, ResourceScope
 
         request_data: dict = {
-            "conversation_uid": conversation_uid,
+            "conversation_id": conversation_id,
             "message": message,
         }
         if payload.get("agent_id"):
-            request_data["agent_id"] = "4"  # ToDo 先写死
+            request_data["agent_id"] = "f4e9d569f8e945bd8e1725361301d1b5"  # ToDo Agent_ID先写死
         if payload.get("resource_ids"):
             request_data["resource_ids"] = payload["resource_ids"]
         if payload.get("scope"):
@@ -225,34 +218,31 @@ class WebSocketHandler:
             )
             return
 
-        conversation_uid = payload.get("conversation_uid")
+        conversation_id = payload.get("conversation_id")
         message = payload.get("message")
 
-        if not conversation_uid or not message:
+        if not conversation_id or not message:
             await self._send_error(
                 connection_id,
                 ErrorCode.INVALID_MESSAGE,
-                "Missing conversation_uid or message",
+                "Missing conversation_id or message",
                 ref_type=ClientMessageType.CHAT_RESUME.value
             )
             return
 
         # 检查订阅状态
         conn = self._ws_manager.get_connection(connection_id)
-        if not conn or conn.subscription != conversation_uid:
+        if not conn or conn.subscription != conversation_id:
             await self._send_error(
                 connection_id,
                 ErrorCode.NOT_SUBSCRIBED,
-                f"Not subscribed to conversation: {conversation_uid}",
+                f"Not subscribed to conversation: {conversation_id}",
                 ref_type=ClientMessageType.CHAT_RESUME.value
             )
             return
 
         try:
-            from src.conversation import TaskApplicationService
-            task_service = self._chat_service._task_service
-
-            waiting_task = await task_service.get_waiting_task(conversation_uid)
+            waiting_task = await self._chat_service._task_service.get_waiting_task(conversation_id)
             if not waiting_task:
                 await self._send_error(
                     connection_id,
@@ -278,11 +268,11 @@ class WebSocketHandler:
     # ========== 工具方法 ==========
 
     async def _send_error(
-        self,
-        connection_id: str,
-        code: ErrorCode,
-        message: str,
-        ref_type: Optional[str] = None
+            self,
+            connection_id: str,
+            code: ErrorCode,
+            message: str,
+            ref_type: Optional[str] = None
     ) -> None:
         """发送错误消息"""
         await self._ws_manager.send(
@@ -298,3 +288,7 @@ class WebSocketHandler:
     def active_connections_count(self) -> int:
         """活跃连接数"""
         return self._ws_manager.active_connections_count
+
+
+# 全局唯一实例
+websocket_handler = WebSocketHandler()

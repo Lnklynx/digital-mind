@@ -1,7 +1,6 @@
 """Model Broker - 资源管理 + 健康追踪 + 自动降级"""
 import inspect
 import asyncio
-import logging
 from typing import Dict, Type
 from collections import defaultdict
 
@@ -16,8 +15,9 @@ from src._infrastructure.llm.infrastructure.provider.openai_provider import Open
 from src._infrastructure.llm.infrastructure.provider.qwen_asr import QwenASR
 from src._infrastructure.llm.infrastructure.provider.qwen_provider import QwenLLM
 from src._infrastructure.database import async_session
+from src._shared.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class ModelBroker:

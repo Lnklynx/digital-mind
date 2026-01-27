@@ -33,7 +33,7 @@ class TaskRepository(ABC):
     @abstractmethod
     async def find_by_conversation(
         self,
-        conversation_uid: str,
+        conversation_id: str,
         limit: int = 100,
     ) -> list[Task]:
         """查找会话的所有任务"""
@@ -51,7 +51,7 @@ class TaskRepository(ABC):
     @abstractmethod
     async def find_waiting_task(
         self,
-        conversation_uid: str,
+        conversation_id: str,
     ) -> Optional[Task]:
         """查找会话中等待用户输入的任务"""
         pass
@@ -91,7 +91,7 @@ class TaskRepository(ABC):
     @abstractmethod
     async def count_by_conversation(
         self,
-        conversation_uid: str,
+        conversation_id: str,
     ) -> int:
         """统计会话的任务数量"""
         pass

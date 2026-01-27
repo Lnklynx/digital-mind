@@ -49,7 +49,7 @@ class ConflictType(str, Enum):
 @dataclass
 class MemoryItem:
     """检索返回的记忆项"""
-    memory_uid: str
+    memory_id: str
     content: str
     memory_type: str
     score: float
@@ -63,7 +63,7 @@ class MemoryItem:
 @dataclass
 class EntityItem:
     """实体项"""
-    entity_uid: str
+    entity_id: str
     name: str
     entity_type: str
     description: str | None = None
@@ -73,7 +73,7 @@ class EntityItem:
 @dataclass
 class RetrievalResult:
     """检索结果"""
-    memory_uid: str
+    memory_id: str
     content: str
     memory_type: str
     score: float
@@ -87,7 +87,7 @@ class RetrievalResult:
 class ConflictResult:
     """冲突检测结果"""
     conflict_type: ConflictType
-    existing_memory_uid: str
+    existing_memory_id: str
     existing_content: str
     similarity_score: float
     suggestion: str

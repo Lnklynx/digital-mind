@@ -2,13 +2,13 @@
 
 实现IWorkspaceRepository接口，管理文件系统工作区。
 """
-import logging
 import shutil
 from pathlib import Path
 
+from src._shared.utils.logger import get_logger
 from src.sandbox.domain import Workspace, IWorkspaceRepository
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class FileSystemWorkspaceRepository(IWorkspaceRepository):

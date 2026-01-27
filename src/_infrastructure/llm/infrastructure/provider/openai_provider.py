@@ -1,7 +1,6 @@
 """OpenAI LLM Provider"""
 from typing import AsyncIterator
 import json
-import logging
 
 from openai import AsyncOpenAI
 
@@ -11,8 +10,9 @@ from src._infrastructure.llm.domain.base import BaseLLM, LLMResponse
 from src._infrastructure.llm.domain.requests import LLMRequest
 from src._shared.domain import ToolCall
 from src._infrastructure.llm.infrastructure.converters import OpenAIConverter
+from src._shared.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class OpenAILLM(BaseLLM):

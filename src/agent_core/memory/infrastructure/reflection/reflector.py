@@ -38,7 +38,7 @@ class MemoryReflector:
             self,
             new_content: str,
             new_memory_type: str,
-            user_id: int | None,
+            user_id: str | None,
             db: "AsyncSession"
     ) -> dict:
         """检测冲突并返回处理建议
@@ -47,7 +47,7 @@ class MemoryReflector:
             {
                 "has_conflict": bool,
                 "action": "save" | "skip" | "supersede",
-                "supersede_uid": str | None,
+                "supersede_id": str | None,
                 "adjusted_importance": float | None
             }
         """
@@ -76,7 +76,7 @@ class MemoryReflector:
 
         if primary_conflict.conflict_type == ConflictType.DUPLICATE:
             if primary_conflict.similarity_score > 0.8:
-                logger.info(f"检测到重复记忆，跳过: {primary_conflict.existing_memory_uid}")
+                logger.info(f"检测到重复记忆，跳过: {primary_conflict.existing_memory_id}")
                 return {
                     "has_conflict": True,
                     "action": "skip",
@@ -85,11 +85,11 @@ class MemoryReflector:
 
         if primary_conflict.conflict_type == ConflictType.UPDATE:
             if primary_conflict.suggestion == "supersede":
-                logger.info(f"检测到更新，将取代: {primary_conflict.existing_memory_uid}")
+                logger.info(f"检测到更新，将取代: {primary_conflict.existing_memory_id}")
                 return {
                     "has_conflict": True,
                     "action": "supersede",
-                    "supersede_uid": primary_conflict.existing_memory_uid
+                    "supersede_id": primary_conflict.existing_memory_id
                 }
 
         if primary_conflict.conflict_type == ConflictType.CONTRADICTION:
@@ -97,7 +97,7 @@ class MemoryReflector:
             return {
                 "has_conflict": True,
                 "action": "save",
-                "degrade_uid": primary_conflict.existing_memory_uid
+                "degrade_id": primary_conflict.existing_memory_id
             }
 
         return {"has_conflict": False, "action": "save"}

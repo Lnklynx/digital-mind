@@ -1,13 +1,13 @@
 """Token 用量看板 API"""
 from datetime import datetime, timedelta
-from typing import Optional, List, Literal
 from enum import Enum
+from typing import Optional, List
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from src._shared.kernel.responses import StandardResponse, success_response
-from src.usage import UsageService
+from src.usage.application.usage_service import usage_service
 
 router = APIRouter(prefix="/usage", tags=["usage"])
 
@@ -21,9 +21,9 @@ class TimeRange(str, Enum):
 
 
 def get_time_range(
-    time_range: TimeRange,
-    start_time: Optional[datetime] = None,
-    end_time: Optional[datetime] = None,
+        time_range: TimeRange,
+        start_time: Optional[datetime] = None,
+        end_time: Optional[datetime] = None,
 ) -> tuple[Optional[datetime], Optional[datetime]]:
     """根据时间范围预设计算起止时间"""
     now = datetime.now()
@@ -80,7 +80,7 @@ class SceneUsageResponse(BaseModel):
 
 
 class ConversationUsageResponse(BaseModel):
-    conversation_uid: str
+    conversation_id: str
     title: Optional[str]
     prompt_tokens: int
     completion_tokens: int
@@ -124,7 +124,7 @@ async def get_usage_summary(
         end_time: Optional[datetime] = Query(None, description="结束时间（time_range=custom时使用）"),
 ) -> StandardResponse:
     start, end = get_time_range(time_range, start_time, end_time)
-    data = await UsageService.get_global_summary(start, end)
+    data = await usage_service.get_global_summary(start, end)
     return success_response(data=UsageSummaryResponse(**data))
 
 
@@ -139,7 +139,7 @@ async def get_usage_by_model(
         end_time: Optional[datetime] = Query(None, description="结束时间（time_range=custom时使用）"),
 ) -> StandardResponse:
     start, end = get_time_range(time_range, start_time, end_time)
-    data = await UsageService.get_usage_by_model(start, end)
+    data = await usage_service.get_usage_by_model(start, end)
     return success_response(data=[ModelUsageResponse(**item) for item in data])
 
 
@@ -154,7 +154,7 @@ async def get_usage_by_scene(
         end_time: Optional[datetime] = Query(None, description="结束时间（time_range=custom时使用）"),
 ) -> StandardResponse:
     start, end = get_time_range(time_range, start_time, end_time)
-    data = await UsageService.get_usage_by_scene(start, end)
+    data = await usage_service.get_usage_by_scene(start, end)
     return success_response(data=[SceneUsageResponse(**item) for item in data])
 
 
@@ -167,19 +167,19 @@ async def get_conversation_usage_list(
         limit: int = Query(20, ge=1, le=100, description="每页数量"),
         offset: int = Query(0, ge=0, description="偏移量"),
 ) -> StandardResponse:
-    data = await UsageService.get_conversation_usage_list(limit, offset)
+    data = await usage_service.get_conversation_usage_list(limit, offset)
     return success_response(data=[ConversationUsageResponse(**item) for item in data])
 
 
 @router.get(
-    "/conversations/{conversation_uid}",
+    "/conversations/{conversation_id}",
     response_model=StandardResponse[List[UsageDetailResponse]],
     summary="获取会话用量详情",
 )
 async def get_conversation_usage_detail(
-        conversation_uid: str,
+        conversation_id: str,
 ) -> StandardResponse:
-    data = await UsageService.get_conversation_usage_detail(conversation_uid)
+    data = await usage_service.get_conversation_usage_detail(conversation_id)
     return success_response(data=[UsageDetailResponse(**item) for item in data])
 
 
@@ -191,5 +191,5 @@ async def get_conversation_usage_detail(
 async def get_daily_trend(
         days: int = Query(30, ge=1, le=365, description="天数"),
 ) -> StandardResponse:
-    data = await UsageService.get_daily_trend(days)
+    data = await usage_service.get_daily_trend(days)
     return success_response(data=[DailyTrendResponse(**item) for item in data])

@@ -7,7 +7,7 @@ from uuid import uuid4
 class ObjectStorage(ABC):
     """对象存储抽象接口"""
 
-    def generate_key(self, user_id: int | None, filename: str) -> str:
+    def generate_key(self, user_id: str | None, filename: str) -> str:
         """生成存储 key"""
         ext = filename.rsplit(".", 1)[-1] if "." in filename else ""
         prefix = str(user_id) if user_id else "anonymous"
@@ -41,4 +41,9 @@ class ObjectStorage(ABC):
     @abstractmethod
     def delete(self, key: str) -> None:
         """删除文件"""
+        pass
+
+    @abstractmethod
+    def get_public_url(self, key: str) -> str:
+        """获取公网访问 URL"""
         pass

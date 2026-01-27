@@ -1,6 +1,5 @@
 """Model Client - 对外统一接口门面"""
 import time
-import logging
 import asyncio
 from typing import AsyncIterator
 
@@ -8,8 +7,9 @@ from src._infrastructure.llm.application.broker import get_model_broker
 from src._infrastructure.llm.domain.base import BaseLLM, LLMResponse, ModelResponse
 from src._infrastructure.llm.domain.requests import LLMRequest, ModelRequest
 from src._shared.tracing import traceable
+from src._shared.utils.logger import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class ModelClient:

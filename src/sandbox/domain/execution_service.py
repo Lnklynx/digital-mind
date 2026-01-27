@@ -2,14 +2,15 @@
 
 负责命令执行的核心业务逻辑，包含完整的安全流程。
 """
-import logging
 from typing import TYPE_CHECKING
+
+from src._shared.utils.logger import get_logger
 
 if TYPE_CHECKING:
     from .ports import IExecutor, ICommandValidator, IPathValidator, IAuditLogger
     from .value_objects import ExecutionContext, ExecutionResult
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class ExecutionDomainService:

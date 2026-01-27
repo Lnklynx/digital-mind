@@ -21,37 +21,26 @@ class ResourceService:
     负责资源元数据管理，存储操作委托给 ObjectStorage 实现。
     """
 
-    def __init__(
-        self,
-        minio_storage: MinIOStorage | None = None,
-        oss_storage: OSSStorage | None = None,
-        repo: ResourceRepo = None,
-    ):
-        """初始化资源服务
-
-        Args:
-            minio_storage: MinIO 存储实例
-            oss_storage: OSS 存储实例
-            repo: 资源仓库
-        """
-        self.minio_storage = minio_storage
-        self.oss_storage = oss_storage
-        self.repo = repo
+    def __init__(self):
+        """初始化资源服务"""
+        from src.resource.infrastructure.persistence.resource_repo import resource_repo
+        self.repo = resource_repo
         self.settings = get_settings()
 
     def _get_storage(self, storage_type: StorageType | None = None) -> ObjectStorage:
         """根据存储类型获取对应的存储实例"""
+        from src._infrastructure.storage import get_storage, get_oss_storage, get_minio_storage
+        
         if storage_type is None:
             storage_type = self._get_current_storage_type()
 
         if storage_type == StorageType.OSS:
-            if self.oss_storage is None:
+            storage = get_oss_storage()
+            if storage is None:
                 raise ValueError("OSS 存储未配置")
-            return self.oss_storage
+            return storage
         else:
-            if self.minio_storage is None:
-                raise ValueError("MinIO 存储未配置")
-            return self.minio_storage
+            return get_minio_storage()
 
     def _get_current_storage_type(self) -> StorageType:
         """获取当前配置的存储类型"""
@@ -62,7 +51,7 @@ class ResourceService:
         )
 
     def presign_upload(
-        self, user_id: int | None, filename: str, content_type: str
+        self, user_id: str | None, filename: str, content_type: str
     ) -> dict:
         """生成预签名上传 URL"""
         storage = self._get_storage()
@@ -81,7 +70,7 @@ class ResourceService:
         filename: str,
         content_type: str,
         size: int,
-        user_id: int | None = None,
+        user_id: str | None = None,
         storage_type: StorageType | None = None,
     ) -> Resource:
         """创建资源记录"""
@@ -104,13 +93,13 @@ class ResourceService:
         )
         return await self.repo.create(resource)
 
-    async def get_resource(self, resource_uid: str) -> Resource | None:
+    async def get_resource(self, resource_id: str) -> Resource | None:
         """获取单个资源"""
-        return await self.repo.get_by_uid(resource_uid)
+        return await self.repo.get_by_id(resource_id)
 
-    async def get_resources(self, resource_uids: list[str]) -> list[Resource]:
+    async def get_resources(self, resource_ids: list[str]) -> list[Resource]:
         """批量获取资源"""
-        return await self.repo.get_by_uids(resource_uids)
+        return await self.repo.get_by_ids(resource_ids)
 
     def get_preview_url(self, resource: Resource) -> str:
         """获取资源预览 URL"""
@@ -128,9 +117,9 @@ class ResourceService:
         storage = self._get_storage(resource.storage_type)
         return storage.get_object(resource.storage_key)
 
-    async def delete_resource(self, resource_uid: str) -> bool:
+    async def delete_resource(self, resource_id: str) -> bool:
         """删除资源"""
-        resource = await self.repo.get_by_uid(resource_uid)
+        resource = await self.repo.get_by_id(resource_id)
         if not resource:
             return False
         storage = self._get_storage(resource.storage_type)
@@ -152,3 +141,7 @@ class ResourceService:
         ):
             return ResourceType.DOCUMENT
         return ResourceType.OTHER
+
+
+# 全局单例
+resource_service = ResourceService()

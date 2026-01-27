@@ -5,9 +5,9 @@
 """
 
 import asyncio
-import logging
 from typing import Dict, Optional
 
+from src._shared.utils.logger import get_logger
 from src.sandbox.domain import (
     ExecutionContext,
     ExecutionResult,
@@ -22,7 +22,7 @@ from src.sandbox.domain import (
     ResourceLimits,
 )
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class SandboxApplicationService:

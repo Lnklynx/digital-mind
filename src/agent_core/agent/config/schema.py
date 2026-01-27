@@ -1,4 +1,4 @@
-"""Agent配置模型 - 重构版
+"""Agent配置模型
 
 新的配置系统采用分组管理，包括：
 - 基础信息
@@ -25,6 +25,10 @@ class AgentLLMConfig(BaseModel):
 
 class AgentContextConfig(BaseModel):
     """上下文配置"""
+    model: str = Field(
+        default="qwen-turbo",
+        description="上下文处理模型（用于工具结果压缩等）"
+    )
     split_threshold: int = Field(
         default=1000,
         description="工具结果分流阈值（字符数）",
@@ -51,6 +55,10 @@ class AgentContextConfig(BaseModel):
 
 class AgentMemoryConfig(BaseModel):
     """记忆配置"""
+    model: str = Field(
+        default="qwen-turbo",
+        description="记忆处理模型（用于记忆提取、反思等）"
+    )
     retriever_weights: dict[str, float] = Field(
         default_factory=lambda: {
             "vector": 1.0,
@@ -222,11 +230,11 @@ class AgentConfig(BaseModel):
 
     @classmethod
     def create_default(
-        cls,
-        agent_id: str,
-        name: str,
-        llm_provider: str = "qwen",
-        llm_model: str = "qwen-max",
+            cls,
+            agent_id: str,
+            name: str,
+            llm_provider: str = "qwen",
+            llm_model: str = "qwen-max",
     ) -> "AgentConfig":
         """创建默认配置"""
         return cls(

@@ -94,14 +94,14 @@ class EntityLink:
     表示记忆与实体之间的关联关系。
     """
 
-    entity_uid: str  # 实体唯一标识
+    entity_id: str  # 实体唯一标识
     entity_type: str  # 实体类型: person, organization, concept, etc.
     entity_value: str  # 实体值/名称
     relation_type: str = "context"  # 关系类型: subject, object, context
 
     def __post_init__(self):
-        if not self.entity_uid:
-            raise ValueError("entity_uid不能为空")
+        if not self.entity_id:
+            raise ValueError("entity_id不能为空")
         if not self.entity_type:
             raise ValueError("entity_type不能为空")
         if not self.entity_value:

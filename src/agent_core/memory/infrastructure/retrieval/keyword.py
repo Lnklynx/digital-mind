@@ -29,7 +29,7 @@ class KeywordRetriever(BaseRetriever):
     async def search(
             self,
             query: str,
-            user_id: int | None = None,
+            user_id: str | None = None,
             top_k: int | None = None,
             **kwargs
     ) -> list[RetrievalResult]:
@@ -47,7 +47,7 @@ class KeywordRetriever(BaseRetriever):
             for memory, rank in rows:
                 normalized_score = min(rank / 0.1, 1.0)
                 results.append(RetrievalResult(
-                    memory_uid=memory.memory_uid,
+                    memory_id=memory.memory_id,
                     content=memory.content,
                     memory_type=memory.memory_type,
                     score=normalized_score,

@@ -5,16 +5,17 @@ import json
 import re
 from typing import Dict, Any, Optional
 
+from src._infrastructure.database import async_session
+from src._infrastructure.llm import LLMRequest, ModelClient
+from src._shared.domain import ChatMessage
+from src._shared.kernel.context_var import get_current_user_id
+from src._shared.utils.logger import get_logger
+from src.conversation import convo_service
+from src.knowledge.application.knowledge_service import create_kb_service, KnowledgeBaseService
+from src.knowledge.infrastructure.engine.pipeline import ingestion_pipeline
+from src.usage.application.usage_service import usage_service
 from ..context import ToolExecutionContext, ToolResult
 from ..core.tool import Tool
-from ...conversation import ConversationService
-from src._shared.kernel.context_var import get_current_user_id
-from src._infrastructure.database import async_session
-from ...knowledge.application.knowledge_service import create_kb_service, KnowledgeBaseService
-from ...knowledge.infrastructure.engine.pipeline import get_ingestion_pipeline
-from ...llm import ChatMessage
-from ...usage import UsageService
-from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -44,7 +45,7 @@ class SaveToKnowledgeBaseTool(Tool):
     }
 
     def __init__(self):
-        self.conversation_service = ConversationService()
+        self.conversation_service = convo_service
 
     async def execute(
             self,
@@ -53,17 +54,14 @@ class SaveToKnowledgeBaseTool(Tool):
             ctx: ToolExecutionContext | None = None,
             **kwargs,
     ) -> ToolResult:
-
-        ingestion_pipeline = get_ingestion_pipeline()
-
-        conversation_uid = ctx.conversation_uid if ctx else None
-        if not conversation_uid:
+        conversation_id = ctx.conversation_id if ctx else None
+        if not conversation_id:
             return ToolResult(output="错误：无法获取当前对话的UID。")
 
-        logger.info(f"[SaveToKB] conversation_uid: {conversation_uid}")
+        logger.info(f"[SaveToKB] conversation_id: {conversation_id}")
 
         try:
-            history = await self.conversation_service.load_history(conversation_uid)
+            history = await self.conversation_service.load_history(conversation_id)
             if not history:
                 return ToolResult(output="错误：对话历史为空。")
 
@@ -77,17 +75,17 @@ class SaveToKnowledgeBaseTool(Tool):
 
                 summary_result = await self._summarize_content(
                     conversation_text=conversation_text,
-                    conversation_uid=conversation_uid,
+                    conversation_id=conversation_id,
                     category_hint=category_hint,
                     title_hint=title_hint,
                 )
 
                 doc_result = await self._save_document(
                     kb_service=kb_service,
-                    kb_uid=kb.kb_uid,
+                    kb_id=kb.kb_id,
                     kb_name=kb.name,
                     summary_result=summary_result,
-                    conversation_uid=conversation_uid,
+                    conversation_id=conversation_id,
                 )
 
             return ToolResult(output=doc_result)
@@ -115,7 +113,7 @@ class SaveToKnowledgeBaseTool(Tool):
     async def _summarize_content(
             self,
             conversation_text: str,
-            conversation_uid: str,
+            conversation_id: str,
             model: Optional[str] = 'qwen3-max',
             category_hint: Optional[str] = None,
             title_hint: Optional[str] = None,
@@ -123,8 +121,6 @@ class SaveToKnowledgeBaseTool(Tool):
         prompt = self._build_summary_prompt(conversation_text, category_hint, title_hint)
 
         try:
-            from ...llm import ModelClient, LLMRequest, ChatMessage
-
             request = LLMRequest(
                 model=model,
                 messages=[ChatMessage.user(prompt)],
@@ -132,8 +128,8 @@ class SaveToKnowledgeBaseTool(Tool):
             response = await ModelClient.chat(request)
 
             if response.usage:
-                await UsageService.record(
-                    conversation_uid=conversation_uid,
+                await usage_service.record(
+                    conversation_id=conversation_id,
                     model=model,
                     usage=response.usage,
                     scene="summary"
@@ -213,10 +209,10 @@ class SaveToKnowledgeBaseTool(Tool):
     async def _save_document(
             self,
             kb_service: "KnowledgeBaseService",
-            kb_uid: str,
+            kb_id: str,
             kb_name: str,
             summary_result: Dict[str, Any],
-            conversation_uid: str,
+            conversation_id: str,
     ) -> str:
         title = summary_result.get("title", "对话记录")
         summary = summary_result.get("summary", "")
@@ -226,18 +222,18 @@ class SaveToKnowledgeBaseTool(Tool):
 
         extra = {
             "source": "conversation_summary",
-            "conversation_uid": conversation_uid,
+            "conversation_id": conversation_id,
             "category_path": category_path,
             "tags": tags,
             "summary_metadata": {"knowledge_points": knowledge_points},
         }
 
         doc, chunks_count = await kb_service.process_and_add_document(
-            kb_uid=kb_uid,
+            kb_id=kb_id,
             name=title,
             source_type="text",
             content=summary,
-            source=f"conversation:{conversation_uid}",
+            source=f"conversation:{conversation_id}",
         )
 
         if doc.extra is None:
@@ -250,5 +246,5 @@ class SaveToKnowledgeBaseTool(Tool):
             result_msg += f"，分类：{category_path}"
         result_msg += f"\n文档：{title}，{chunks_count} 个知识块"
 
-        logger.info(f"[SaveToKB] 保存成功 | kb_uid: {kb_uid}, doc_uid: {doc.document_uid}")
+        logger.info(f"[SaveToKB] 保存成功 | kb_id: {kb_id}, doc_id: {doc.document_id}")
         return result_msg

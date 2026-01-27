@@ -26,7 +26,7 @@ class AgentResult:
     """
     # 任务标识
     task_id: str
-    conversation_uid: str
+    conversation_id: str
 
     # 最终消息列表
     messages: list[ChatMessage]
@@ -56,17 +56,17 @@ class AgentResult:
 
     @classmethod
     def create(
-        cls,
-        task_id: str,
-        conversation_uid: str,
-        messages: list[ChatMessage],
-        **kwargs
+            cls,
+            task_id: str,
+            conversation_id: str,
+            messages: list[ChatMessage],
+            **kwargs
     ) -> "AgentResult":
         """创建结果实例
 
         Args:
             task_id: 任务ID
-            conversation_uid: 会话ID
+            conversation_id: 会话ID
             messages: 消息列表
             **kwargs: 其他参数
 
@@ -75,7 +75,7 @@ class AgentResult:
         """
         return cls(
             task_id=task_id,
-            conversation_uid=conversation_uid,
+            conversation_id=conversation_id,
             messages=messages,
             **kwargs
         )

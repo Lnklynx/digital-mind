@@ -6,7 +6,7 @@ from functools import cached_property
 from typing import Dict, Any
 
 from ..infrastructure.persistence.models import KnowledgeBase
-from ..._infrastructure.embedding import TextEmbedder, VectorStore
+from ..._infrastructure.embedding.infrastructure import TextEmbedder, VectorStore
 from ..._infrastructure.embedding.infrastructure.chunker import DocumentChunker
 
 
@@ -29,7 +29,7 @@ class EngineConfig:
     chunk_overlap: int = 200
 
     # 向量库配置
-    collection_name: str | None = None  # None 时使用 kb_uid
+    collection_name: str | None = None  # None 时使用 kb_id
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any] | None) -> "EngineConfig":
@@ -68,9 +68,9 @@ class KBEngineContext:
     组件在上下文生命周期内缓存，避免重复创建。
     """
 
-    def __init__(self, config: EngineConfig, kb_uid: str, vector_store: "VectorStore"):
+    def __init__(self, config: EngineConfig, kb_id: str, vector_store: "VectorStore"):
         self.config = config
-        self.kb_uid = kb_uid
+        self.kb_id = kb_id
         self.vector_store = vector_store
 
     @cached_property
@@ -91,7 +91,7 @@ class KBEngineContext:
     def collection_name(self) -> str:
         if self.config.collection_name:
             return self.config.collection_name
-        return f"kb_{self.kb_uid}"
+        return f"kb_{self.kb_id}"
 
 
 @dataclass
@@ -100,6 +100,6 @@ class RetrievalResult:
     content: str
     score: float
     metadata: Dict[str, Any] = field(default_factory=dict)
-    document_uid: str = ""
-    chunk_uid: str = ""
-    kb_uid: str = ""
+    document_id: str = ""
+    chunk_id: str = ""
+    kb_id: str = ""

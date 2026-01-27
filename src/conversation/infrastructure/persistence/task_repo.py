@@ -39,7 +39,7 @@ class TaskRepositoryImpl(TaskRepository):
 
             if existing:
                 # 更新现有任务
-                existing.conversation_uid = task.conversation_uid
+                existing.conversation_id = task.conversation_id
                 existing.status = task.status.value
                 existing.extra = task.extra.to_dict()
                 existing.started_at = task.started_at
@@ -65,7 +65,7 @@ class TaskRepositoryImpl(TaskRepository):
                 # 创建新任务
                 task_model = TaskModel(
                     task_id=task.task_id,
-                    conversation_uid=task.conversation_uid,
+                    conversation_id=task.conversation_id,
                     status=task.status.value,
                     extra=task.extra.to_dict(),
                     started_at=task.started_at,
@@ -100,7 +100,7 @@ class TaskRepositoryImpl(TaskRepository):
 
     async def find_by_conversation(
         self,
-        conversation_uid: str,
+        conversation_id: str,
         limit: int = 100,
     ) -> list[Task]:
         """查找会话的所有任务"""
@@ -108,7 +108,7 @@ class TaskRepositoryImpl(TaskRepository):
             result = await db.execute(
                 select(TaskModel)
                 .where(
-                    TaskModel.conversation_uid == conversation_uid,
+                    TaskModel.conversation_id == conversation_id,
                     TaskModel.is_deleted == False,  # noqa: E712
                 )
                 .order_by(TaskModel.created_at.desc())
@@ -119,7 +119,7 @@ class TaskRepositoryImpl(TaskRepository):
             tasks = [self._model_to_task(tm) for tm in task_models]
 
             logger.info(
-                f"查询会话任务 | conversation_uid: {conversation_uid}, "
+                f"查询会话任务 | conversation_id: {conversation_id}, "
                 f"found: {len(tasks)}"
             )
 
@@ -151,14 +151,14 @@ class TaskRepositoryImpl(TaskRepository):
 
     async def find_waiting_task(
         self,
-        conversation_uid: str,
+        conversation_id: str,
     ) -> Optional[Task]:
         """查找会话中等待用户输入的任务"""
         async with async_session() as db:
             result = await db.execute(
                 select(TaskModel)
                 .where(
-                    TaskModel.conversation_uid == conversation_uid,
+                    TaskModel.conversation_id == conversation_id,
                     TaskModel.status == TaskStatus.WAITING_USER.value,
                     TaskModel.is_deleted == False,  # noqa: E712
                 )
@@ -171,7 +171,7 @@ class TaskRepositoryImpl(TaskRepository):
 
             logger.info(
                 f"找到等待用户输入的任务 | "
-                f"conversation_uid: {conversation_uid}, "
+                f"conversation_id: {conversation_id}, "
                 f"task_id: {task_model.task_id}"
             )
 
@@ -312,13 +312,13 @@ class TaskRepositoryImpl(TaskRepository):
 
     async def count_by_conversation(
         self,
-        conversation_uid: str,
+        conversation_id: str,
     ) -> int:
         """统计会话的任务数量"""
         async with async_session() as db:
             result = await db.execute(
                 select(TaskModel).where(
-                    TaskModel.conversation_uid == conversation_uid,
+                    TaskModel.conversation_id == conversation_id,
                     TaskModel.is_deleted == False,  # noqa: E712
                 )
             )
@@ -343,7 +343,7 @@ class TaskRepositoryImpl(TaskRepository):
         # 创建Task对象
         return Task(
             task_id=task_model.task_id,
-            conversation_uid=task_model.conversation_uid,
+            conversation_id=task_model.conversation_id,
             status=TaskStatus(task_model.status),
             extra=extra,
             created_at=task_model.created_at,
@@ -352,3 +352,7 @@ class TaskRepositoryImpl(TaskRepository):
             completed_at=task_model.completed_at,
             paused_state=extra_data.get("paused_state"),
         )
+
+
+# 全局单例
+task_repo = TaskRepositoryImpl()

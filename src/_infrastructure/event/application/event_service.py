@@ -42,7 +42,7 @@ class EventService:
             async with async_session() as db:
                 event_log = TaskEventModel(
                     task_id=event.task_id,
-                    conversation_uid=event.conversation_uid,
+                    conversation_id=event.conversation_id,
                     event_type=event.event_type,
                     event_data=event.data.model_dump(exclude_none=True),
                     event_timestamp=event.timestamp,
@@ -53,7 +53,7 @@ class EventService:
                 logger.info(
                     f"持久化事件 | task_id: {event.task_id}, "
                     f"event_type: {event.event_type}, "
-                    f"conversation_uid: {event.conversation_uid}"
+                    f"conversation_id: {event.conversation_id}"
                 )
         except Exception as e:
             logger.error(
@@ -92,13 +92,13 @@ class EventService:
         return self._format_events(rows)
 
     async def get_events_by_conversation(
-            self, db: AsyncSession, conversation_uid: str, limit: int = 1000
+            self, db: AsyncSession, conversation_id: str, limit: int = 1000
     ) -> List[Dict]:
         """获取会话的所有事件，按时间戳升序排序（最早的在前）
 
         Args:
             db: 数据库会话
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             limit: 返回数量限制
 
         Returns:
@@ -109,7 +109,7 @@ class EventService:
         result = await db.execute(
             select(TaskEventModel)
             .where(
-                TaskEventModel.conversation_uid == conversation_uid,
+                TaskEventModel.conversation_id == conversation_id,
                 TaskEventModel.is_deleted == False,  # noqa: E712
             )
             .order_by(TaskEventModel.event_timestamp)
@@ -179,9 +179,9 @@ class EventService:
         """格式化事件列表"""
         return [
             {
-                "event_uid": row.event_uid,
+                "event_id": row.event_id,
                 "task_id": row.task_id,
-                "conversation_uid": row.conversation_uid,
+                "conversation_id": row.conversation_id,
                 "event_type": row.event_type,
                 "event_data": row.event_data,
                 "event_timestamp": format_datetime_iso(row.event_timestamp),

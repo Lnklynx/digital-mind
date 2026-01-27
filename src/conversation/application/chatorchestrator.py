@@ -12,17 +12,13 @@ from src.agent_core.context import (
     ResourceContextBuilder,
     ResourceContextConfig,
 )
-from src.agent_core.agent.application.factory import AgentFactory
-from src.agent_core.agent.domain.task import AgentTask
-from src.conversation.application.conversation_service import ConversationService
 from src.conversation.application.message_builder import MessageBuilder
-from src.conversation.application.task_service import TaskApplicationService
 from src.conversation.domain import TaskStatus
 
 logger = get_logger(__name__)
 
 
-class Orchestrator:
+class ChatOrchestrator:
     """聊天编排器 - 完整的任务生命周期管理
 
     职责：
@@ -40,44 +36,48 @@ class Orchestrator:
     - 使用ResourceContextBuilder领域服务处理资源上下文
     """
 
-    def __init__(
-        self,
-        agent_factory: "AgentFactory",
-        task_service: "TaskApplicationService",
-        conversation_service: "ConversationService",
-        resource_service=None,
-        memory_service=None,
-    ):
-        """初始化聊天编排器
-
-        Args:
-            agent_factory: Agent工厂
-            task_service: 任务服务
-            conversation_service: 会话服务
-            resource_service: 资源服务（可选）
-            memory_service: 记忆服务（可选）
-        """
-        self._agent_factory = agent_factory
-        self._task_service = task_service
-        self._conversation_service = conversation_service
-        self._resource_service = resource_service
-        self._memory_service = memory_service
-
+    def __init__(self):
+        """初始化聊天编排器 """
         # 初始化ResourceContextBuilder领域服务
         self._resource_context_builder = ResourceContextBuilder(
             config=ResourceContextConfig(
                 split_threshold=1000,
-                enable_warm_storage=True,
                 max_inline_size=5000,
+                enable_warm_storage=True,
             )
         )
 
         logger.info("Orchestrator初始化完成（使用ResourceContextBuilder）")
 
+    @property
+    def _agent_factory(self):
+        from src.agent_core.agent.application.factory import AgentFactory
+        return AgentFactory()
+
+    @property
+    def _resource_service(self):
+        from src.resource.application.resource_service import resource_service
+        return resource_service
+
+    @property
+    def _memory_service(self):
+        from src.agent_core.memory.application.memory_service import get_memory_service
+        return get_memory_service()
+
+    @property
+    def _conversation_service(self):
+        from src.conversation.application.conversation_service import convo_service
+        return convo_service
+
+    @property
+    def _task_service(self):
+        from src.conversation.application.task_service import task_application_service
+        return task_application_service
+
     async def execute_chat_task(
-        self,
-        request: "ChatRequest",
-        user_id: int = 1,
+            self,
+            request: "ChatRequest",
+            user_id: str = "1",
     ) -> str:
         """执行聊天任务 - 统一入口
 
@@ -92,13 +92,13 @@ class Orchestrator:
         """
         logger.info(
             f"[编排器] 开始处理聊天请求 | "
-            f"conversation_uid: {request.conversation_uid}, "
+            f"conversation_id: {request.conversation_id}, "
             f"agent_id: {request.agent_id}"
         )
 
         # 1. 绑定资源到会话
         if request.resource_ids:
-            await self._bind_resources(request.conversation_uid, request.resource_ids)
+            await self._bind_resources(request.conversation_id, request.resource_ids)
 
         # 2. 创建任务
         task_id = await self._create_task(request)
@@ -111,10 +111,10 @@ class Orchestrator:
         return task_id
 
     async def resume_task(
-        self,
-        task_id: str,
-        user_input: str,
-        user_id: int = 1,
+            self,
+            task_id: str,
+            user_input: str,
+            user_id: str = "1",
     ) -> None:
         """恢复等待用户输入的任务
 
@@ -134,7 +134,7 @@ class Orchestrator:
             if task.status != TaskStatus.WAITING_USER:
                 raise ValueError(f"任务状态不正确: {task.status}")
 
-            conversation_uid = task.conversation_uid
+            conversation_id = task.conversation_id
             agent_id = task.extra.agent_id
 
             # 2. 获取pending_user_input信息
@@ -153,7 +153,7 @@ class Orchestrator:
             await event_bus.emit(
                 TaskEvent(
                     task_id=task_id,
-                    conversation_uid=conversation_uid,
+                    conversation_id=conversation_id,
                     event_type=EventType.CONTENT_USER_MESSAGE,
                     data=UserMessageData(content=user_input),
                 )
@@ -166,17 +166,17 @@ class Orchestrator:
             agent = await self._agent_factory.create(
                 agent_id=agent_id,
                 user_id=user_id,
-                conversation_uid=conversation_uid,
+                conversation_id=conversation_id,
             )
 
             # 6. 获取会话历史
-            messages = await self._get_conversation_history(conversation_uid)
+            messages = await self._get_conversation_history(conversation_id)
 
             # 7. 创建ToolMessage作为对ask_user的响应
             from src._shared.domain import ChatMessage
 
             tool_msg = ChatMessage.tool(content=user_input, tool_call_id=tool_call_id)
-            await self._conversation_service.add_chat_message(conversation_uid, tool_msg)
+            await self._conversation_service.add_chat_message(conversation_id, tool_msg)
             messages.append(tool_msg)
 
             logger.info(f"[编排器] 用户输入已添加为ToolMessage | task_id: {task_id}")
@@ -184,7 +184,7 @@ class Orchestrator:
             # 8. 准备任务（不需要resource_ids和scope，因为已经在历史中）
             task = self._prepare_agent_task(
                 task_id=task_id,
-                conversation_uid=conversation_uid,
+                conversation_id=conversation_id,
                 user_input="",  # 空字符串，因为我们已经添加了tool消息
                 messages=messages,
                 resource_ids=None,
@@ -207,7 +207,7 @@ class Orchestrator:
                 if result.pending_input:
                     state = {
                         "context": None,
-                        "conversation_uid": conversation_uid,
+                        "conversation_id": conversation_id,
                     }
                     pending_input = {
                         "prompt": result.pending_input.prompt,
@@ -231,18 +231,18 @@ class Orchestrator:
             await self._handle_task_error(task_id, e)
 
     async def _bind_resources(
-        self,
-        conversation_uid: str,
-        resource_ids: list[str],
+            self,
+            conversation_id: str,
+            resource_ids: list[str],
     ) -> None:
         """绑定资源到会话"""
         try:
             await self._conversation_service.bind_resources(
-                conversation_uid, resource_ids
+                conversation_id, resource_ids
             )
             logger.info(
                 f"[编排器] 资源绑定成功 | "
-                f"conversation_uid: {conversation_uid}, "
+                f"conversation_id: {conversation_id}, "
                 f"resource_count: {len(resource_ids)}"
             )
         except Exception as e:
@@ -264,7 +264,7 @@ class Orchestrator:
 
         # 创建任务
         task_id = await self._task_service.create_task(
-            request.conversation_uid, extra=extra
+            request.conversation_id, extra=extra
         )
 
         logger.info(f"[编排器] 任务创建成功 | task_id: {task_id}")
@@ -272,10 +272,10 @@ class Orchestrator:
         return task_id
 
     async def _execute_task_internal(
-        self,
-        task_id: str,
-        request: "ChatRequest",
-        user_id: int,
+            self,
+            task_id: str,
+            request: "ChatRequest",
+            user_id: str,
     ) -> None:
         """内部执行任务 - 封装所有复杂逻辑"""
         try:
@@ -286,7 +286,7 @@ class Orchestrator:
             await event_bus.emit(
                 TaskEvent(
                     task_id=task_id,
-                    conversation_uid=request.conversation_uid,
+                    conversation_id=request.conversation_id,
                     event_type=EventType.CONTENT_USER_MESSAGE,
                     data=UserMessageData(content=request.message),
                 )
@@ -299,7 +299,7 @@ class Orchestrator:
             agent = await self._agent_factory.create(
                 agent_id=request.agent_id,
                 user_id=user_id,
-                conversation_uid=request.conversation_uid,
+                conversation_id=request.conversation_id,
             )
 
             logger.info(
@@ -309,12 +309,12 @@ class Orchestrator:
             )
 
             # 3. 获取会话历史消息
-            messages = await self._get_conversation_history(request.conversation_uid)
+            messages = await self._get_conversation_history(request.conversation_id)
 
             # 4. 历史上下文压缩
             if agent.context:
                 compression_result = await agent.context.compress_context(
-                    request.conversation_uid, messages, request.message, task_id
+                    request.conversation_id, messages, request.message, task_id
                 )
                 messages = compression_result.messages
 
@@ -329,7 +329,7 @@ class Orchestrator:
                     await event_bus.emit(
                         TaskEvent(
                             task_id=task_id,
-                            conversation_uid=request.conversation_uid,
+                            conversation_id=request.conversation_id,
                             event_type=EventType.CONTENT_CONTEXT_EXHAUSTED,
                             data=FinalAnswerData(
                                 content="上下文已满，无法继续处理。请创建新任务继续对话。",
@@ -343,7 +343,7 @@ class Orchestrator:
                 # 如果执行了压缩，持久化结果
                 if compression_result.did_compress and compression_result.summary_content:
                     await self._conversation_service.persist_compression(
-                        request.conversation_uid,
+                        request.conversation_id,
                         compression_result.summary_content,
                         compression_result.compressed_ids,
                     )
@@ -365,7 +365,7 @@ class Orchestrator:
                     # 使用领域服务构建资源上下文
                     resource_context_obj = await self._resource_context_builder.build(
                         resources=resources,
-                        conversation_uid=request.conversation_uid,
+                        conversation_id=request.conversation_id,
                         task_id=task_id,
                         context_service=agent.context if agent.context else None,
                         document_extractor=self._create_document_extractor(),
@@ -396,7 +396,7 @@ class Orchestrator:
                 user_input=user_input_with_resources,
                 attachment_ids=None,  # 资源内容已经注入，不需要再添加ID引用
                 knowledge_scope=scope_data,
-                conversation_uid=request.conversation_uid,
+                conversation_id=request.conversation_id,
                 task_id=task_id,
             )
 
@@ -407,7 +407,7 @@ class Orchestrator:
                 extra["has_resources"] = True  # 标记包含资源
 
             await self._conversation_service.add_chat_message(
-                request.conversation_uid,
+                request.conversation_id,
                 user_message,
                 extra=extra,
             )
@@ -416,7 +416,7 @@ class Orchestrator:
             # 8. 准备任务
             task = self._prepare_agent_task(
                 task_id=task_id,
-                conversation_uid=request.conversation_uid,
+                conversation_id=request.conversation_id,
                 user_input=request.message,
                 messages=messages,
                 resource_ids=request.resource_ids,
@@ -439,7 +439,7 @@ class Orchestrator:
                 if result.pending_input:
                     state = {
                         "context": None,
-                        "conversation_uid": request.conversation_uid,
+                        "conversation_id": request.conversation_id,
                     }
                     pending_input = {
                         "prompt": result.pending_input.prompt,
@@ -462,7 +462,7 @@ class Orchestrator:
                 # 11. 异步提取记忆（Task 5 - 不阻塞响应）
                 if self._memory_service:
                     asyncio.create_task(
-                        self._extract_memories(request.conversation_uid)
+                        self._extract_memories(request.conversation_id)
                     )
 
         except Exception as e:
@@ -483,13 +483,13 @@ class Orchestrator:
                 exc_info=True,
             )
 
-    async def _get_conversation_history(self, conversation_uid: str) -> list:
+    async def _get_conversation_history(self, conversation_id: str) -> list:
         """获取会话历史消息"""
         try:
-            messages = await self._conversation_service.load_history(conversation_uid)
+            messages = await self._conversation_service.load_history(conversation_id)
             logger.info(
                 f"[编排器] 获取历史消息成功 | "
-                f"conversation_uid: {conversation_uid}, "
+                f"conversation_id: {conversation_id}, "
                 f"message_count: {len(messages)}"
             )
             return messages
@@ -501,15 +501,17 @@ class Orchestrator:
             return []
 
     def _prepare_agent_task(
-        self,
-        task_id: str,
-        conversation_uid: str,
-        user_input: str,
-        messages: list,
-        resource_ids: list[str] | None = None,
-        scope_data: dict | None = None,
-    ) -> AgentTask:
+            self,
+            task_id: str,
+            conversation_id: str,
+            user_input: str,
+            messages: list,
+            resource_ids: list[str] | None = None,
+            scope_data: dict | None = None,
+    ):
         """准备Agent任务"""
+        from src.agent_core.agent.domain.task import AgentTask
+        
         # 如果user_input为空，说明消息已经在历史中（如恢复任务时）
         if user_input:
             # 构建用户消息（含附件、知识库范围）
@@ -517,7 +519,7 @@ class Orchestrator:
                 user_input=user_input,
                 attachment_ids=resource_ids,
                 knowledge_scope=scope_data,
-                conversation_uid=conversation_uid,
+                conversation_id=conversation_id,
                 task_id=task_id,
             )
             # 组合消息历史
@@ -529,7 +531,7 @@ class Orchestrator:
         # 创建任务
         task = AgentTask.create(
             task_id=task_id,
-            conversation_uid=conversation_uid,
+            conversation_id=conversation_id,
             messages=all_messages,
             user_input=user_input,
             resource_ids=resource_ids or [],
@@ -572,16 +574,16 @@ class Orchestrator:
 
         return extractor if self._resource_service else None
 
-    async def _extract_memories(self, conversation_uid: str) -> None:
+    async def _extract_memories(self, conversation_id: str) -> None:
         """从对话中提取记忆（Task 5）"""
         try:
-            history = await self._conversation_service.load_history(conversation_uid)
+            history = await self._conversation_service.load_history(conversation_id)
             messages = [{"role": m.role, "content": m.content} for m in history]
             await self._memory_service.retain(messages)
-            logger.info(f"记忆提取成功 | conversation_uid: {conversation_uid}")
+            logger.info(f"记忆提取成功 | conversation_id: {conversation_id}")
         except Exception as e:
             logger.warning(f"记忆提取失败: {e}")
 
 
-# 兼容别名
-ChatService = Orchestrator
+# 全局单例
+chat_orchestrator = ChatOrchestrator()

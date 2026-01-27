@@ -89,7 +89,7 @@ class ContextManager:
 
     async def compress_context(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             messages: list["ChatMessage"],
             current_query: str = "",
             task_id: str | None = None,
@@ -97,7 +97,7 @@ class ContextManager:
         """压缩上下文（兼容旧接口）
 
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             messages: 消息列表
             current_query: 当前查询
             task_id: 任务ID
@@ -120,7 +120,7 @@ class ContextManager:
 
     async def store_tool_result(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             tool_call_id: str,
             full_content: str,
             source_tool: str | None = None,
@@ -128,7 +128,7 @@ class ContextManager:
         """存储工具结果到Warm存储
 
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             tool_call_id: 工具调用ID
             full_content: 完整内容
             source_tool: 源工具名称
@@ -152,7 +152,7 @@ class ContextManager:
         from src.agent_core.context.types import ContentRef, ContextTier, WarmContent
 
         ref_id = f"ref_{tool_call_id}_{uuid.uuid4().hex[:8]}"
-        key = f"{conversation_uid}:{ref_id}"
+        key = f"{conversation_id}:{ref_id}"
 
         warm_content = WarmContent.create(
             content=full_content,
@@ -167,7 +167,7 @@ class ContextManager:
         if len(full_content) <= 300:
             summary = full_content
         elif self._tool_summarizer:
-            summary = await self._tool_summarizer.summarize(full_content, conversation_uid, None)
+            summary = await self._tool_summarizer.summarize(full_content, conversation_id, None)
             summary = f"{summary}\n[完整内容可通过 context_retrieve(action=\"get\", ref_id=\"{ref_id}\") 查询]"
         else:
             summary = full_content[:300] + f"...\n[完整内容可通过 context_retrieve(action=\"get\", ref_id=\"{ref_id}\") 查询]"
@@ -179,30 +179,30 @@ class ContextManager:
             summary=summary,
         )
 
-    async def resolve_ref(self, conversation_uid: str, ref_id: str):
+    async def resolve_ref(self, conversation_id: str, ref_id: str):
         """解析引用ID获取完整内容"""
         if not self._warm_store:
             return None
-        key = f"{conversation_uid}:{ref_id}"
+        key = f"{conversation_id}:{ref_id}"
         return await self._warm_store.get(key)
 
-    async def list_refs(self, conversation_uid: str):
+    async def list_refs(self, conversation_id: str):
         """列出会话的所有引用"""
         if not self._warm_store:
             return []
-        return await self._warm_store.list_refs(conversation_uid)
+        return await self._warm_store.list_refs(conversation_id)
 
-    async def search_refs(self, conversation_uid: str, keyword: str):
+    async def search_refs(self, conversation_id: str, keyword: str):
         """搜索引用内容"""
         if not self._warm_store:
             return []
-        return await self._warm_store.search(conversation_uid, keyword)
+        return await self._warm_store.search(conversation_id, keyword)
 
-    async def resolve_ref_content(self, conversation_uid: str, ref_id: str) -> str | None:
+    async def resolve_ref_content(self, conversation_id: str, ref_id: str) -> str | None:
         """解析引用ID获取内容文本
 
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             ref_id: 引用ID
 
         Returns:
@@ -210,18 +210,18 @@ class ContextManager:
         """
         if not self._warm_store:
             return None
-        key = f"{conversation_uid}:{ref_id}"
+        key = f"{conversation_id}:{ref_id}"
         return await self._warm_store.get_content(key)
 
-    async def cleanup_session(self, conversation_uid: str) -> None:
+    async def cleanup_session(self, conversation_id: str) -> None:
         """清理会话的所有Warm存储内容
 
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
         """
         if not self._warm_store:
             return
-        await self._warm_store.clear_session(conversation_uid)
+        await self._warm_store.clear_session(conversation_id)
 
     def should_split(self, content: str) -> bool:
         """判断内容是否应该分流到Warm存储
@@ -236,7 +236,7 @@ class ContextManager:
 
     async def store_resource(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             resource_id: str,
             filename: str,
             full_content: str,
@@ -245,7 +245,7 @@ class ContextManager:
         """存储资源到Warm存储
 
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             resource_id: 资源ID
             filename: 文件名
             full_content: 完整内容
@@ -269,7 +269,7 @@ class ContextManager:
         from src.agent_core.context.types import ContentRef, ContextTier, WarmContent
 
         ref_id = f"ref_resource_{resource_id}_{uuid.uuid4().hex[:8]}"
-        key = f"{conversation_uid}:{ref_id}"
+        key = f"{conversation_id}:{ref_id}"
 
         warm_content = WarmContent.create(
             content=full_content,
@@ -285,7 +285,7 @@ class ContextManager:
         if len(full_content) <= 300:
             summary = full_content
         elif self._tool_summarizer:
-            summary = await self._tool_summarizer.summarize(full_content, conversation_uid, task_id)
+            summary = await self._tool_summarizer.summarize(full_content, conversation_id, task_id)
         else:
             summary = full_content[:300] + "..."
 

@@ -29,7 +29,7 @@ class RetrievalStrategy(ABC):
     async def search(
         self,
         query: str,
-        user_id: int,
+        user_id: str,
         top_k: int = 5,
     ) -> list["MemoryItem"]:
         """检索记忆
@@ -51,7 +51,7 @@ class NoRetrievalStrategy(RetrievalStrategy):
     async def search(
         self,
         query: str,
-        user_id: int,
+        user_id: str,
         top_k: int = 5,
     ) -> list["MemoryItem"]:
         """不检索记忆，返回空列表"""

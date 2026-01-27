@@ -41,7 +41,7 @@ class MemoryRetriever(Protocol):
     async def search(
             self,
             query: str,
-            user_id: int | None = None,
+            user_id: str | None = None,
             top_k: int = 10,
             **kwargs
     ) -> list[RetrievalResult]:

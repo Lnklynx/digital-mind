@@ -23,10 +23,10 @@ class StorageType(str, Enum):
 
 
 class Resource(SQLModelBase, table=True):
-    __tablename__ = "biz_resource"
+    __tablename__ = "res_file"
 
-    resource_uid: str = Field(default_factory=lambda: uuid4().hex, index=True, unique=True)
-    user_id: int | None = Field(default=None, index=True)
+    file_id: str = Field(default_factory=lambda: uuid4().hex, index=True, unique=True)
+    user_id: str | None = Field(default=None, index=True)
     filename: str
     content_type: str
     size: int

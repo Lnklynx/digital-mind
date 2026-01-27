@@ -23,7 +23,6 @@ class Settings(BaseSettings):
 
     # 向量数据库
     vector_store_type: str = "chromadb"
-    vector_db_path: str = "./data/vectordb"
     chroma_host: str = "localhost"
     chroma_port: int = 8000
 
@@ -47,6 +46,7 @@ class Settings(BaseSettings):
 
     # 日志配置
     log_dir: str = "./logs"
+    log_level: str = ""  # 为空时根据 app_env 自动设置：development=INFO, production=WARNING
 
     # 对象存储配置
     storage_type: str = "oss"  # minio 或 oss

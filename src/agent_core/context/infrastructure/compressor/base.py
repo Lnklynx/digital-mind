@@ -29,7 +29,7 @@ class HistoryCompressor(ABC):
         messages: list[ChatMessage],
         current_query: str = "",
         max_tokens: int = 0,
-        conversation_uid: str | None = None,
+        conversation_id: str | None = None,
         task_id: str | None = None,
     ) -> CompressionResult:
         """压缩历史消息
@@ -38,7 +38,7 @@ class HistoryCompressor(ABC):
             messages: 原始消息列表
             current_query: 当前用户查询（用于相关性判断）
             max_tokens: token 预算
-            conversation_uid: 会话 UID
+            conversation_id: 会话 UID
             task_id: 任务 ID
             
         Returns:

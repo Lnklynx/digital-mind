@@ -10,6 +10,7 @@ from typing import Optional
 from sqlalchemy import func, select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src._infrastructure.database import async_session
 from src.usage.infrastructure.persistence.models import LLMUsage
 from src.conversation.infrastructure.persistence.models import Conversation
 from src.usage.domain import UsageRepository, LLMUsageEntity
@@ -27,25 +28,18 @@ class UsageRepositoryImpl(UsageRepository):
     - 数据库访问逻辑（统计查询）
     """
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession | None = None):
         """初始化仓储
 
         Args:
-            db: 数据库会话
+            db: 数据库会话 (可选)
         """
-        self.db = db
+        self._db = db
 
     async def create(self, usage: LLMUsageEntity) -> LLMUsageEntity:
-        """创建使用记录
-
-        Args:
-            usage: LLMUsageEntity对象
-
-        Returns:
-            保存后的LLMUsageEntity对象
-        """
+        """创建使用记录"""
         usage_model = LLMUsage(
-            conversation_uid=usage.conversation_uid,
+            conversation_id=usage.conversation_id,
             task_id=usage.task_id,
             model=usage.model,
             prompt_tokens=usage.prompt_tokens,
@@ -57,63 +51,52 @@ class UsageRepositoryImpl(UsageRepository):
             scene=usage.scene,
         )
 
-        self.db.add(usage_model)
-        await self.db.flush()
+        if self._db:
+            self._db.add(usage_model)
+            await self._db.flush()
+            usage.id = usage_model.id
+            usage.created_at = usage_model.created_at
+            return usage
 
-        # 更新entity的id
-        usage.id = usage_model.id
-        usage.created_at = usage_model.created_at
+        async with async_session() as session:
+            session.add(usage_model)
+            await session.commit()
+            await session.refresh(usage_model)
+            usage.id = usage_model.id
+            usage.created_at = usage_model.created_at
 
         logger.info(
-            f"记录LLM使用 | conversation_uid: {usage.conversation_uid}, "
+            f"记录LLM使用 | conversation_id: {usage.conversation_id}, "
             f"model: {usage.model}, tokens: {usage.total_tokens}"
         )
 
         return usage
 
-    async def get_session_total(self, conversation_uid: str) -> int:
-        """获取会话累计token用量
-
-        Args:
-            conversation_uid: 会话UID
-
-        Returns:
-            总token数
-        """
-        result = await self.db.execute(
-            select(func.coalesce(func.sum(LLMUsage.total_tokens), 0))
-            .where(LLMUsage.conversation_uid == conversation_uid)
-        )
-        return result.scalar() or 0
+    async def get_session_total(self, conversation_id: str) -> int:
+        """获取会话累计token用量"""
+        stmt = select(func.coalesce(func.sum(LLMUsage.total_tokens), 0)) \
+            .where(LLMUsage.conversation_id == conversation_id)
+            
+        if self._db:
+            result = await self._db.execute(stmt)
+            return result.scalar() or 0
+            
+        async with async_session() as session:
+            result = await session.execute(stmt)
+            return result.scalar() or 0
 
     @staticmethod
     def _strip_tz(dt: Optional[datetime]) -> Optional[datetime]:
-        """移除时区信息，转为 naive datetime
-
-        Args:
-            dt: 时间对象
-
-        Returns:
-            Naive datetime或None
-        """
         if dt is None:
             return None
         return dt.replace(tzinfo=None) if dt.tzinfo else dt
 
     async def get_global_summary(
-        self,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+            self,
+            start_time: Optional[datetime] = None,
+            end_time: Optional[datetime] = None,
     ) -> dict:
-        """获取全局用量汇总
-
-        Args:
-            start_time: 开始时间
-            end_time: 结束时间
-
-        Returns:
-            汇总数据字典
-        """
+        """获取全局用量汇总"""
         start_time = self._strip_tz(start_time)
         end_time = self._strip_tz(end_time)
 
@@ -131,8 +114,14 @@ class UsageRepositoryImpl(UsageRepository):
         if end_time:
             query = query.where(LLMUsage.created_at <= end_time)
 
-        result = await self.db.execute(query)
-        row = result.one()
+        if self._db:
+            result = await self._db.execute(query)
+            row = result.one()
+        else:
+            async with async_session() as session:
+                result = await session.execute(query)
+                row = result.one()
+                
         return {
             "prompt_tokens": row.prompt_tokens,
             "completion_tokens": row.completion_tokens,
@@ -143,19 +132,11 @@ class UsageRepositoryImpl(UsageRepository):
         }
 
     async def get_usage_by_model(
-        self,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+            self,
+            start_time: Optional[datetime] = None,
+            end_time: Optional[datetime] = None,
     ) -> list[dict]:
-        """按模型分组统计用量
-
-        Args:
-            start_time: 开始时间
-            end_time: 结束时间
-
-        Returns:
-            按模型分组的统计列表
-        """
+        """按模型分组统计用量"""
         start_time = self._strip_tz(start_time)
         end_time = self._strip_tz(end_time)
 
@@ -175,7 +156,15 @@ class UsageRepositoryImpl(UsageRepository):
             query = query.where(LLMUsage.created_at <= end_time)
 
         query = query.order_by(desc("total_tokens"))
-        result = await self.db.execute(query)
+        
+        if self._db:
+            result = await self._db.execute(query)
+            rows = result.all()
+        else:
+            async with async_session() as session:
+                result = await session.execute(query)
+                rows = result.all()
+                
         return [
             {
                 "model": row.model,
@@ -186,23 +175,15 @@ class UsageRepositoryImpl(UsageRepository):
                 "cache_creation_tokens": row.cache_creation_tokens,
                 "call_count": row.call_count,
             }
-            for row in result.all()
+            for row in rows
         ]
 
     async def get_usage_by_scene(
-        self,
-        start_time: Optional[datetime] = None,
-        end_time: Optional[datetime] = None,
+            self,
+            start_time: Optional[datetime] = None,
+            end_time: Optional[datetime] = None,
     ) -> list[dict]:
-        """按场景分组统计用量
-
-        Args:
-            start_time: 开始时间
-            end_time: 结束时间
-
-        Returns:
-            按场景分组的统计列表
-        """
+        """按场景分组统计用量"""
         start_time = self._strip_tz(start_time)
         end_time = self._strip_tz(end_time)
 
@@ -222,7 +203,14 @@ class UsageRepositoryImpl(UsageRepository):
         if end_time:
             query = query.where(LLMUsage.created_at <= end_time)
 
-        result = await self.db.execute(query)
+        if self._db:
+            result = await self._db.execute(query)
+            rows = result.all()
+        else:
+            async with async_session() as session:
+                result = await session.execute(query)
+                rows = result.all()
+                
         return [
             {
                 "scene": row.scene,
@@ -233,26 +221,18 @@ class UsageRepositoryImpl(UsageRepository):
                 "cache_creation_tokens": row.cache_creation_tokens,
                 "call_count": row.call_count,
             }
-            for row in result.all()
+            for row in rows
         ]
 
     async def get_conversation_usage_list(
-        self,
-        limit: int = 20,
-        offset: int = 0,
+            self,
+            limit: int = 20,
+            offset: int = 0,
     ) -> list[dict]:
-        """获取会话用量排行
-
-        Args:
-            limit: 返回数量限制
-            offset: 偏移量
-
-        Returns:
-            会话用量列表
-        """
+        """获取会话用量排行"""
         subquery = (
             select(
-                LLMUsage.conversation_uid,
+                LLMUsage.conversation_id,
                 func.sum(LLMUsage.prompt_tokens).label("prompt_tokens"),
                 func.sum(LLMUsage.completion_tokens).label("completion_tokens"),
                 func.sum(LLMUsage.total_tokens).label("total_tokens"),
@@ -262,13 +242,13 @@ class UsageRepositoryImpl(UsageRepository):
                 func.max(LLMUsage.created_at).label("last_used_at"),
             )
             .where(LLMUsage.is_deleted == False)
-            .group_by(LLMUsage.conversation_uid)
+            .group_by(LLMUsage.conversation_id)
             .subquery()
         )
 
         query = (
             select(
-                subquery.c.conversation_uid,
+                subquery.c.conversation_id,
                 subquery.c.prompt_tokens,
                 subquery.c.completion_tokens,
                 subquery.c.total_tokens,
@@ -279,16 +259,23 @@ class UsageRepositoryImpl(UsageRepository):
                 Conversation.title,
                 Conversation.created_at.label("conversation_created_at"),
             )
-            .outerjoin(Conversation, Conversation.conversation_uid == subquery.c.conversation_uid)
+            .outerjoin(Conversation, Conversation.conversation_id == subquery.c.conversation_id)
             .order_by(desc(Conversation.created_at))
             .limit(limit)
             .offset(offset)
         )
 
-        result = await self.db.execute(query)
+        if self._db:
+            result = await self._db.execute(query)
+            rows = result.all()
+        else:
+            async with async_session() as session:
+                result = await session.execute(query)
+                rows = result.all()
+                
         return [
             {
-                "conversation_uid": row.conversation_uid,
+                "conversation_id": row.conversation_id,
                 "title": row.title,
                 "prompt_tokens": row.prompt_tokens,
                 "completion_tokens": row.completion_tokens,
@@ -298,27 +285,27 @@ class UsageRepositoryImpl(UsageRepository):
                 "call_count": row.call_count,
                 "last_used_at": row.last_used_at,
             }
-            for row in result.all()
+            for row in rows
         ]
 
     async def get_conversation_usage_detail(
-        self,
-        conversation_uid: str,
+            self,
+            conversation_id: str,
     ) -> list[dict]:
-        """获取会话内每次调用详情
-
-        Args:
-            conversation_uid: 会话UID
-
-        Returns:
-            调用详情列表
-        """
+        """获取会话内每次调用详情"""
         query = select(LLMUsage).where(
-            LLMUsage.conversation_uid == conversation_uid,
+            LLMUsage.conversation_id == conversation_id,
             LLMUsage.is_deleted == False,
         ).order_by(LLMUsage.created_at)
 
-        result = await self.db.execute(query)
+        if self._db:
+            result = await self._db.execute(query)
+            rows = result.scalars().all()
+        else:
+            async with async_session() as session:
+                result = await session.execute(query)
+                rows = result.scalars().all()
+                
         return [
             {
                 "id": row.id,
@@ -333,21 +320,14 @@ class UsageRepositoryImpl(UsageRepository):
                 "scene": row.scene,
                 "created_at": row.created_at,
             }
-            for row in result.scalars().all()
+            for row in rows
         ]
 
     async def get_daily_trend(
-        self,
-        days: int = 30,
+            self,
+            days: int = 30,
     ) -> list[dict]:
-        """获取每日用量趋势
-
-        Args:
-            days: 天数
-
-        Returns:
-            每日用量列表
-        """
+        """获取每日用量趋势"""
         query = select(
             func.date(LLMUsage.created_at).label("date"),
             func.sum(LLMUsage.prompt_tokens).label("prompt_tokens"),
@@ -359,7 +339,15 @@ class UsageRepositoryImpl(UsageRepository):
         ).where(LLMUsage.is_deleted == False).group_by(func.date(LLMUsage.created_at))
 
         query = query.order_by(desc("date")).limit(days)
-        result = await self.db.execute(query)
+        
+        if self._db:
+            result = await self._db.execute(query)
+            rows = result.all()
+        else:
+            async with async_session() as session:
+                result = await session.execute(query)
+                rows = result.all()
+                
         return [
             {
                 "date": str(row.date),
@@ -370,5 +358,9 @@ class UsageRepositoryImpl(UsageRepository):
                 "cache_creation_tokens": row.cache_creation_tokens,
                 "call_count": row.call_count,
             }
-            for row in result.all()
+            for row in rows
         ]
+
+
+# 全局单例
+usage_repo = UsageRepositoryImpl()

@@ -13,6 +13,7 @@ wheels/
 .idea
 .cursor
 .claude
+.pytest_cache   
 
 logs
 docs

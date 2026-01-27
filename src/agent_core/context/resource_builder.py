@@ -36,7 +36,7 @@ class ResourceContextItem:
     """单个资源的上下文项
 
     Attributes:
-        resource_uid: 资源UID
+        resource_id: 资源UID
         filename: 文件名
         content: 内容（如果是内联的）
         ref_id: 引用ID（如果存储在Warm Context）
@@ -46,7 +46,7 @@ class ResourceContextItem:
         content_type: 内容类型
     """
 
-    resource_uid: str
+    resource_id: str
     filename: str
     content: str | None = None
     ref_id: str | None = None
@@ -141,7 +141,7 @@ class ResourceContextBuilder:
     async def build(
         self,
         resources: list["Resource"],
-        conversation_uid: str,
+        conversation_id: str,
         task_id: str,
         context_service: "ContextManager | None" = None,
         document_extractor=None,
@@ -150,7 +150,7 @@ class ResourceContextBuilder:
 
         Args:
             resources: 资源列表
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             task_id: 任务ID
             context_service: 上下文服务（用于Warm存储）
             document_extractor: 文档提取器（可选）
@@ -165,7 +165,7 @@ class ResourceContextBuilder:
         for resource in resources:
             item = await self._process_resource(
                 resource=resource,
-                conversation_uid=conversation_uid,
+                conversation_id=conversation_id,
                 task_id=task_id,
                 context_service=context_service,
                 document_extractor=document_extractor,
@@ -184,7 +184,7 @@ class ResourceContextBuilder:
     async def _process_resource(
         self,
         resource: "Resource",
-        conversation_uid: str,
+        conversation_id: str,
         task_id: str,
         context_service: "ContextManager | None",
         document_extractor,
@@ -195,7 +195,7 @@ class ResourceContextBuilder:
         # 1. 处理图片
         if resource.resource_type == ResourceType.IMAGE:
             return ResourceContextItem(
-                resource_uid=resource.resource_uid,
+                resource_id=resource.file_id,
                 filename=resource.filename,
                 error="暂不支持图片解析",
                 is_inline=True,
@@ -218,7 +218,7 @@ class ResourceContextBuilder:
                         f"size: {len(content)}"
                     )
                     return ResourceContextItem(
-                        resource_uid=resource.resource_uid,
+                        resource_id=resource.file_id,
                         filename=resource.filename,
                         content=content,
                         is_inline=True,
@@ -230,7 +230,7 @@ class ResourceContextBuilder:
                         return await self._store_in_warm_context(
                             resource=resource,
                             content=content,
-                            conversation_uid=conversation_uid,
+                            conversation_id=conversation_id,
                             context_service=context_service,
                         )
                     else:
@@ -241,7 +241,7 @@ class ResourceContextBuilder:
                             f"original: {len(content)}, truncated: {len(truncated)}"
                         )
                         return ResourceContextItem(
-                            resource_uid=resource.resource_uid,
+                            resource_id=resource.file_id,
                             filename=resource.filename,
                             content=f"{truncated}\n\n[内容已截断...]",
                             is_inline=True,
@@ -253,7 +253,7 @@ class ResourceContextBuilder:
                     f"文档处理失败 | filename: {resource.filename}, error: {e}"
                 )
                 return ResourceContextItem(
-                    resource_uid=resource.resource_uid,
+                    resource_id=resource.file_id,
                     filename=resource.filename,
                     error=str(e),
                     is_inline=True,
@@ -262,7 +262,7 @@ class ResourceContextBuilder:
 
         # 3. 其他类型
         return ResourceContextItem(
-            resource_uid=resource.resource_uid,
+            resource_id=resource.file_id,
             filename=resource.filename,
             content=f"[附件: {resource.filename}] ({resource.content_type})",
             is_inline=True,
@@ -293,15 +293,15 @@ class ResourceContextBuilder:
         self,
         resource: "Resource",
         content: str,
-        conversation_uid: str,
+        conversation_id: str,
         context_service: "ContextManager",
     ) -> ResourceContextItem:
         """将大文档存入Warm Context"""
         try:
             # 存储到Warm Context
             ref = await context_service.store_tool_result(
-                conversation_uid=conversation_uid,
-                tool_call_id=f"resource_{resource.resource_uid}",
+                conversation_id=conversation_id,
+                tool_call_id=f"resource_{resource.file_id}",
                 full_content=content,
                 source_tool="resource_upload",
             )
@@ -314,7 +314,7 @@ class ResourceContextBuilder:
             )
 
             return ResourceContextItem(
-                resource_uid=resource.resource_uid,
+                resource_id=resource.file_id,
                 filename=resource.filename,
                 ref_id=ref.ref_id,
                 summary=ref.summary,
@@ -330,7 +330,7 @@ class ResourceContextBuilder:
             # 降级：截断内容
             truncated = content[: self._config.split_threshold]
             return ResourceContextItem(
-                resource_uid=resource.resource_uid,
+                resource_id=resource.file_id,
                 filename=resource.filename,
                 content=f"{truncated}\n\n[内容已截断，Warm存储失败]",
                 is_inline=True,

@@ -53,27 +53,27 @@ class ChatMessage:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def system(cls, content: str) -> ChatMessage:
+    def system(cls, content: str, *, db_id: int | None = None) -> ChatMessage:
         """创建系统消息"""
-        return cls(role="system", content=content)
+        return cls(role="system", content=content, db_id=db_id)
 
     @classmethod
-    def user(cls, content: str) -> ChatMessage:
+    def user(cls, content: str, *, db_id: int | None = None) -> ChatMessage:
         """创建用户消息"""
-        return cls(role="user", content=content)
+        return cls(role="user", content=content, db_id=db_id)
 
     @classmethod
-    def tool(cls, content: str, tool_call_id: str) -> ChatMessage:
+    def tool(cls, content: str, tool_call_id: str, *, db_id: int | None = None) -> ChatMessage:
         """创建工具响应消息"""
-        return cls(role="tool", content=content, tool_call_id=tool_call_id)
+        return cls(role="tool", content=content, tool_call_id=tool_call_id, db_id=db_id)
 
     @classmethod
     def assistant(
-        cls, content: str, tool_calls: list[ToolCall] | None = None
+        cls, content: str, tool_calls: list[ToolCall] | None = None, *, db_id: int | None = None
     ) -> ChatMessage:
         """创建助手消息"""
         return cls(
-            role="assistant", content=content, tool_calls=tuple(tool_calls or [])
+            role="assistant", content=content, tool_calls=tuple(tool_calls or []), db_id=db_id
         )
 
     def has_tool_calls(self) -> bool:

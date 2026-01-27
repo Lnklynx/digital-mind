@@ -34,7 +34,7 @@ class VectorRetriever(BaseRetriever):
     async def search(
             self,
             query: str,
-            user_id: int | None = None,
+            user_id: str | None = None,
             top_k: int | None = None,
             time_start: datetime | None = None,
             time_end: datetime | None = None,
@@ -56,7 +56,7 @@ class VectorRetriever(BaseRetriever):
             results = []
             for item in items:
                 results.append(RetrievalResult(
-                    memory_uid=item.memory_uid,
+                    memory_id=item.memory_id,
                     content=item.content,
                     memory_type=item.memory_type,
                     score=item.score,

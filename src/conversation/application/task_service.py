@@ -13,11 +13,11 @@ import uuid
 from typing import Optional
 
 from src._shared.utils.logger import get_logger
+from ..infrastructure.persistence.task_repo import TaskRepositoryImpl
 from src.conversation.domain import (
     Task,
     TaskDomainService,
     TaskExtra,
-    TaskRepository,
     TaskStatus,
 )
 from src._infrastructure.event import EventType, TaskEvent, TaskStatusData, event_bus
@@ -28,19 +28,19 @@ logger = get_logger(__name__)
 class TaskApplicationService:
     """任务应用服务：专注于任务生命周期管理"""
 
-    def __init__(self, repository: TaskRepository):
-        self._repository = repository
+    def __init__(self):
+        self._repository = TaskRepositoryImpl()
 
     async def create_task(
-        self, conversation_uid: str, extra: Optional[dict] = None
+            self, conversation_id: str, extra: Optional[dict] = None
     ) -> str:
         """创建任务，返回 task_id"""
-        task_id = str(uuid.uuid4())
+        task_id = uuid.uuid4().hex
 
         # 创建Task对象
         task = Task(
             task_id=task_id,
-            conversation_uid=conversation_uid,
+            conversation_id=conversation_id,
             status=TaskStatus.PENDING,
             extra=TaskExtra.from_dict(extra or {}),
         )
@@ -54,7 +54,7 @@ class TaskApplicationService:
             )
             raise
 
-        logger.info(f"创建任务 | task_id: {task_id}, conversation_uid: {conversation_uid}")
+        logger.info(f"创建任务 | task_id: {task_id}, conversation_id: {conversation_id}")
         return task_id
 
     async def start_task(self, task_id: str) -> bool:
@@ -92,7 +92,7 @@ class TaskApplicationService:
         await event_bus.emit(
             TaskEvent(
                 task_id=task_id,
-                conversation_uid=task.conversation_uid,
+                conversation_id=task.conversation_id,
                 event_type=EventType.STATUS_TASK_STARTED,
                 data=TaskStatusData(message="任务开始执行"),
             )
@@ -129,7 +129,7 @@ class TaskApplicationService:
         await event_bus.emit(
             TaskEvent(
                 task_id=task_id,
-                conversation_uid=task.conversation_uid,
+                conversation_id=task.conversation_id,
                 event_type=EventType.STATUS_TASK_COMPLETED,
                 data=TaskStatusData(message="任务执行完成"),
             )
@@ -180,7 +180,7 @@ class TaskApplicationService:
         await event_bus.emit(
             TaskEvent(
                 task_id=task_id,
-                conversation_uid=task.conversation_uid,
+                conversation_id=task.conversation_id,
                 event_type=EventType.STATUS_TASK_FAILED,
                 data=TaskStatusData(message=f"任务执行失败: {error}"),
             )
@@ -208,13 +208,13 @@ class TaskApplicationService:
         return await self._repository.find_by_id(task_id)
 
     async def pause_for_user_input(
-        self, task_id: str, state: dict, pending_input: dict
+            self, task_id: str, state: dict, pending_input: dict
     ) -> bool:
         """暂停任务等待用户输入"""
         # 1. 保存状态（不保存 messages，恢复时从数据库加载）
         state_to_save = {
             "context": state.get("context"),
-            "conversation_uid": state.get("conversation_uid"),
+            "conversation_id": state.get("conversation_id"),
             "pending_user_input": pending_input,
         }
         if not await self._repository.save_paused_state(task_id, state_to_save):
@@ -278,9 +278,9 @@ class TaskApplicationService:
             await self._repository.update_status(task_id, status)
             return True
 
-    async def get_waiting_task(self, conversation_uid: str) -> Optional[Task]:
+    async def get_waiting_task(self, conversation_id: str) -> Optional[Task]:
         """获取会话中等待用户输入的任务"""
-        return await self._repository.find_waiting_task(conversation_uid)
+        return await self._repository.find_waiting_task(conversation_id)
 
     async def get_paused_state(self, task_id: str) -> Optional[dict]:
         """获取暂停的任务状态"""
@@ -290,3 +290,7 @@ class TaskApplicationService:
         """清理任务资源"""
         event_bus.remove_queue(task_id)
         logger.info(f"清理任务 | task_id: {task_id}")
+
+
+# 全局唯一实例
+task_application_service = TaskApplicationService()

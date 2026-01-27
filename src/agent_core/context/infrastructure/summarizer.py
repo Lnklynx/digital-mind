@@ -1,7 +1,7 @@
 """摘要器 - 工具结果和历史轮次摘要"""
 from src._shared.domain import ChatMessage
 from src._infrastructure.llm import LLMRequest, get_model_client
-from src.usage import UsageService
+from src.usage.application.usage_service import usage_service
 from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -42,7 +42,7 @@ class ToolResultSummarizer:
     async def summarize(
             self,
             content: str,
-            conversation_uid: str | None = None,
+            conversation_id: str | None = None,
             task_id: str | None = None,
     ) -> str:
         if len(content) <= 300:
@@ -59,9 +59,9 @@ class ToolResultSummarizer:
             )
             response = await get_model_client().chat(request)
 
-            if response.usage and conversation_uid:
-                await UsageService.record(
-                    conversation_uid=conversation_uid,
+            if response.usage and conversation_id:
+                await usage_service.record(
+                    conversation_id=conversation_id,
                     model=self._model,
                     usage=response.usage,
                     task_id=task_id,
@@ -76,7 +76,7 @@ class ToolResultSummarizer:
     async def summarize_history(
             self,
             turns: list[list[ChatMessage]],
-            conversation_uid: str | None = None,
+            conversation_id: str | None = None,
             task_id: str | None = None,
     ) -> str:
         """对历史轮次生成摘要"""
@@ -96,9 +96,9 @@ class ToolResultSummarizer:
             )
             response = await get_model_client().chat(request)
 
-            if response.usage and conversation_uid:
-                await UsageService.record(
-                    conversation_uid=conversation_uid,
+            if response.usage and conversation_id:
+                await usage_service.record(
+                    conversation_id=conversation_id,
                     model=self._model,
                     usage=response.usage,
                     task_id=task_id,

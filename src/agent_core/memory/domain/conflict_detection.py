@@ -234,10 +234,10 @@ class ConflictDetectionService:
             entities2: 实体列表2
 
         Returns:
-            共同实体的entity_uid列表
+            共同实体的entity_id列表
         """
-        uids1 = {e.entity_uid for e in entities1}
-        uids2 = {e.entity_uid for e in entities2}
+        uids1 = {e.entity_id for e in entities1}
+        uids2 = {e.entity_id for e in entities2}
 
         common = uids1 & uids2
         return list(common)

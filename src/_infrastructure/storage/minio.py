@@ -74,3 +74,31 @@ class MinIOStorage(ObjectStorage):
     def delete(self, key: str) -> None:
         """删除文件"""
         self.client.remove_object(self.bucket, key)
+
+    def get_public_url(self, key: str) -> str:
+        """获取公网访问 URL"""
+        # 注意：这里假设 endpoint 已经包含了协议 (http/https)
+        # 如果是内部 endpoint，可能需要根据配置调整
+        url = self.client._base_url.build("GET", self.bucket, key)
+        return url
+
+
+# ========== 模块级单例 ==========
+
+_minio_storage: MinIOStorage | None = None
+
+
+def get_minio_storage() -> MinIOStorage:
+    """获取 MinIO 存储客户端（模块级单例）"""
+    global _minio_storage
+    if _minio_storage is None:
+        from src._infrastructure.config import get_settings
+        settings = get_settings()
+        _minio_storage = MinIOStorage(
+            endpoint=settings.minio_endpoint,
+            access_key=settings.minio_access_key,
+            secret_key=settings.minio_secret_key,
+            bucket=settings.minio_bucket,
+            secure=settings.minio_secure,
+        )
+    return _minio_storage

@@ -2,13 +2,14 @@
 
 负责容器生命周期管理的核心业务逻辑。
 """
-import logging
 from typing import TYPE_CHECKING
+
+from src._shared.utils.logger import get_logger
 
 if TYPE_CHECKING:
     from .container import Container
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class ContainerPoolDomainService:

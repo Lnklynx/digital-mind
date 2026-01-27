@@ -42,13 +42,13 @@ class TaskCreationRequest:
     """任务创建请求
 
     Attributes:
-        conversation_uid: 会话UID
+        conversation_id: 会话UID
         agent_id: Agent ID
         resource_ids: 资源ID列表
         scope: 知识库范围配置
     """
 
-    conversation_uid: str
+    conversation_id: str
     agent_id: str
     resource_ids: list[str] | None = None
     scope: dict | None = None
@@ -139,7 +139,7 @@ class TaskDomainService:
         """验证任务创建请求
 
         业务规则：
-        1. conversation_uid 必须非空
+        1. conversation_id 必须非空
         2. agent_id 必须非空
 
         Args:
@@ -148,7 +148,7 @@ class TaskDomainService:
         Returns:
             验证结果
         """
-        if not request.conversation_uid:
+        if not request.conversation_id:
             return StateTransitionResult(
                 allowed=False,
                 reason="会话UID不能为空",

@@ -4,7 +4,7 @@ from typing import List, Dict, Any
 from dataclasses import dataclass
 from uuid import uuid4
 
-from src._infrastructure.embedding.infrastructure.persistence.vector_store import VectorStore
+from src._infrastructure.embedding.infrastructure.persistence.vector_store import get_vector_store
 from ...domain.types import KBEngineContext
 from src._shared.utils.logger import get_logger
 
@@ -24,15 +24,14 @@ class ProcessedChunk:
 class IngestionPipeline:
     """知识库数据摄入管道"""
 
-    def __init__(self, vector_store: VectorStore):
-        self.vector_store = vector_store
-        logger.info("[IngestionPipeline] Initialized")
+    def __init__(self):
+        self.vector_store = get_vector_store()
 
     def run(
             self,
             text: str,
             ctx: KBEngineContext,
-            document_uid: str,
+            document_id: str,
             doc_name: str,
             extra_meta: Dict[str, Any] = None
     ) -> List[ProcessedChunk]:
@@ -41,14 +40,14 @@ class IngestionPipeline:
         Args:
             text: 文档内容
             ctx: 知识库引擎上下文
-            document_uid: 文档 UID
+            document_id: 文档 UID
             doc_name: 文档名称
             extra_meta: 额外元数据
         
         Returns:
             处理后的切片列表
         """
-        logger.info(f"[IngestionPipeline] Processing doc={document_uid} for kb={ctx.kb_uid}")
+        logger.info(f"[IngestionPipeline] Processing doc={document_id} for kb={ctx.kb_id}")
 
         # 1. 分块
         chunks_text = ctx.chunker.chunk(text)
@@ -69,12 +68,12 @@ class IngestionPipeline:
         vectors = []
 
         for i, (chunk_content, vector) in enumerate(zip(chunks_text, embeddings)):
-            chunk_uid = uuid4().hex
+            chunk_id = uuid4().hex
 
             meta = {
-                "kb_uid": ctx.kb_uid,
-                "document_uid": document_uid,
-                "chunk_uid": chunk_uid,
+                "kb_id": ctx.kb_id,
+                "document_id": document_id,
+                "chunk_id": chunk_id,
                 "chunk_index": i,
                 "name": doc_name,
             }
@@ -82,14 +81,14 @@ class IngestionPipeline:
                 meta.update(extra_meta)
 
             processed_chunks.append(ProcessedChunk(
-                uid=chunk_uid,
+                uid=chunk_id,
                 index=i,
                 content=chunk_content,
                 vector=vector,
                 metadata=meta
             ))
 
-            ids.append(chunk_uid)
+            ids.append(chunk_id)
             documents.append(chunk_content)
             metadatas.append(meta)
             vectors.append(vector)
@@ -112,19 +111,11 @@ class IngestionPipeline:
 
         return processed_chunks
 
-    def cleanup(self, document_uid: str):
+    def cleanup(self, document_id: str):
         """清理文档的向量数据"""
-        logger.info(f"[IngestionPipeline] Cleaning up vectors for doc={document_uid}")
-        self.vector_store.delete_by_document_uid(document_uid)
+        logger.info(f"[IngestionPipeline] Cleaning up vectors for doc={document_id}")
+        self.vector_store.delete_by_document_id(document_id)
 
 
-_pipeline_instance: IngestionPipeline | None = None
-
-
-def get_ingestion_pipeline() -> IngestionPipeline:
-    """获取摄入管道（进程单例）"""
-    global _pipeline_instance
-    if _pipeline_instance is None:
-        from ...interfaces.api.dependencies import get_vector_store
-        _pipeline_instance = IngestionPipeline(vector_store=get_vector_store())
-    return _pipeline_instance
+# 全局唯一实例
+ingestion_pipeline = IngestionPipeline()

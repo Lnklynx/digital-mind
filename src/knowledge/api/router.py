@@ -24,7 +24,7 @@ async def create_knowledge_base(
     )
     return success_response(
         data={
-            "kb_uid": kb.kb_uid,
+            "kb_id": kb.kb_id,
             "name": kb.name,
             "description": kb.description,
             "kb_type": kb.kb_type,
@@ -44,10 +44,10 @@ async def list_knowledge_bases(
     kbs = await service.list_knowledge_bases()
     items = []
     for kb in kbs:
-        documents = await service.get_kb_documents(kb.kb_uid)
+        documents = await service.get_kb_documents(kb.kb_id)
         items.append(
             {
-                "kb_uid": kb.kb_uid,
+                "kb_id": kb.kb_id,
                 "name": kb.name,
                 "description": kb.description,
                 "kb_type": kb.kb_type,
@@ -60,20 +60,20 @@ async def list_knowledge_bases(
     return success_response(data={"items": items})
 
 
-@router.get("/{kb_uid}")
+@router.get("/{kb_id}")
 async def get_knowledge_base(
-    kb_uid: str,
+    kb_id: str,
     service: KnowledgeBaseService = Depends(get_kb_service),
 ):
     """获取知识库详情"""
-    kb = await service.get_knowledge_base(kb_uid)
+    kb = await service.get_knowledge_base(kb_id)
     if not kb:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
 
-    documents = await service.get_kb_documents(kb.kb_uid)
+    documents = await service.get_kb_documents(kb.kb_id)
     return success_response(
         data={
-            "kb_uid": kb.kb_uid,
+            "kb_id": kb.kb_id,
             "name": kb.name,
             "description": kb.description,
             "kb_type": kb.kb_type,
@@ -85,9 +85,9 @@ async def get_knowledge_base(
     )
 
 
-@router.patch("/{kb_uid}")
+@router.patch("/{kb_id}")
 async def update_knowledge_base(
-    kb_uid: str,
+    kb_id: str,
     req: KnowledgeBaseUpdate,
     service: KnowledgeBaseService = Depends(get_kb_service),
 ):
@@ -100,14 +100,14 @@ async def update_knowledge_base(
             else data["engine_config"]
         )
 
-    kb = await service.update_knowledge_base(kb_uid, data)
+    kb = await service.update_knowledge_base(kb_id, data)
     if not kb:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
 
-    documents = await service.get_kb_documents(kb.kb_uid)
+    documents = await service.get_kb_documents(kb.kb_id)
     return success_response(
         data={
-            "kb_uid": kb.kb_uid,
+            "kb_id": kb.kb_id,
             "name": kb.name,
             "description": kb.description,
             "kb_type": kb.kb_type,
@@ -119,13 +119,13 @@ async def update_knowledge_base(
     )
 
 
-@router.delete("/{kb_uid}")
+@router.delete("/{kb_id}")
 async def delete_knowledge_base(
-    kb_uid: str,
+    kb_id: str,
     service: KnowledgeBaseService = Depends(get_kb_service),
 ):
     """删除知识库"""
-    success = await service.delete_knowledge_base(kb_uid)
+    success = await service.delete_knowledge_base(kb_id)
     if not success:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
     return success_response(message="Knowledge base deleted successfully")

@@ -16,7 +16,7 @@ class AgentTask:
     """
     # 任务标识
     task_id: str
-    conversation_uid: str
+    conversation_id: str
 
     # 消息历史
     messages: list[ChatMessage]
@@ -40,7 +40,7 @@ class AgentTask:
     def create(
         cls,
         task_id: str,
-        conversation_uid: str,
+        conversation_id: str,
         messages: list[ChatMessage],
         user_input: str,
         **kwargs
@@ -49,7 +49,7 @@ class AgentTask:
 
         Args:
             task_id: 任务ID
-            conversation_uid: 会话ID
+            conversation_id: 会话ID
             messages: 消息历史
             user_input: 用户输入
             **kwargs: 其他参数
@@ -59,7 +59,7 @@ class AgentTask:
         """
         return cls(
             task_id=task_id,
-            conversation_uid=conversation_uid,
+            conversation_id=conversation_id,
             messages=messages,
             user_input=user_input,
             **kwargs

@@ -25,14 +25,14 @@ class EngineConfigSchema(BaseModel):
     )
     collection_name: Optional[str] = Field(
         default=None,
-        description="向量库 collection 名称（为空时使用 kb_uid）"
+        description="向量库 collection 名称（为空时使用 kb_id）"
     )
 
 
 class KnowledgeBaseCreate(BaseModel):
     name: str = Field(..., description="知识库名称")
     description: Optional[str] = None
-    kb_type: KnowledgeBaseType = Field(default=KnowledgeBaseType.GENERAL)
+    kb_type: KnowledgeBaseType = Field(default=KnowledgeBaseType.TEXT)
     engine_config: Optional[EngineConfigSchema] = Field(
         default=None,
         description="索引引擎配置（为空时使用全局默认值）"
@@ -46,7 +46,7 @@ class KnowledgeBaseUpdate(BaseModel):
 
 
 class KnowledgeBaseResponse(BaseModel):
-    kb_uid: str
+    kb_id: str
     name: str
     description: Optional[str]
     kb_type: KnowledgeBaseType
@@ -59,6 +59,6 @@ class KnowledgeBaseResponse(BaseModel):
 class KBSearchRequest(BaseModel):
     """知识库检索请求"""
     query: str
-    kb_uids: List[str] = Field(..., description="搜索范围：知识库UID列表")
+    kb_ids: List[str] = Field(..., description="搜索范围：知识库UID列表")
     top_k: int = 5
     score_threshold: float = 0.5

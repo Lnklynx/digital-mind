@@ -28,7 +28,7 @@ class MessageBuilder:
             user_input: str,
             attachment_ids: list[str] | None = None,
             knowledge_scope: dict | None = None,
-            conversation_uid: str | None = None,
+            conversation_id: str | None = None,
             task_id: str | None = None,
     ) -> ChatMessage:
         """构建用户消息（含附件引用和知识库范围）
@@ -41,7 +41,7 @@ class MessageBuilder:
                 - kb_ids: 知识库ID列表
                 - document_ids: 文档ID列表
                 - filters: 元数据过滤条件
-            conversation_uid: 会话ID（可选）
+            conversation_id: 会话ID（可选）
             task_id: 任务ID（可选）
 
         Returns:

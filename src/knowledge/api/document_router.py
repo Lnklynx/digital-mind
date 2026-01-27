@@ -10,13 +10,13 @@ from src.knowledge.infrastructure.external.document_loader import DocumentLoader
 router = APIRouter(tags=["Knowledge Base Documents"])
 
 
-@router.get("/documents/{document_uid}", summary="获取文档详情")
+@router.get("/documents/{document_id}", summary="获取文档详情")
 async def get_document_detail(
-        document_uid: str,
+        document_id: str,
         service: KnowledgeBaseService = Depends(get_kb_service),
 ):
-    """根据 document_uid 获取文档详情（包括内容、分块、元数据）"""
-    doc = await service.get_document(document_uid)
+    """根据 document_id 获取文档详情（包括内容、分块、元数据）"""
+    doc = await service.get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -24,7 +24,7 @@ async def get_document_detail(
 
     return success_response(
         data={
-            "document_uid": doc.document_uid,
+            "document_id": doc.document_id,
             "name": doc.name,
             "source_type": doc.source_type,
             "source": doc.source,
@@ -35,7 +35,7 @@ async def get_document_detail(
             "extra": doc.extra or {},
             "chunks": [
                 {
-                    "chunk_uid": c.chunk_uid,
+                    "chunk_id": c.chunk_id,
                     "chunk_index": c.chunk_index,
                     "content": c.content,
                     "modality": c.modality,
@@ -47,9 +47,9 @@ async def get_document_detail(
     )
 
 
-@router.post("/knowledge-bases/{kb_uid}/documents", summary="上传文档到知识库")
+@router.post("/knowledge-bases/{kb_id}/documents", summary="上传文档到知识库")
 async def upload_document_to_kb(
-        kb_uid: str,
+        kb_id: str,
         name: str = Form(..., description="文档名称"),
         source_type: str = Form(..., description="来源类型：file/url/text"),
         content: Optional[str] = Form(None, description="文本内容（source_type=text时必填）"),
@@ -59,7 +59,7 @@ async def upload_document_to_kb(
 ):
     """上传并处理文档"""
     # 1. 验证 KB 是否存在
-    kb = await service.get_knowledge_base(kb_uid)
+    kb = await service.get_knowledge_base(kb_id)
     if not kb:
         raise HTTPException(status_code=404, detail="Knowledge Base not found")
 
@@ -108,7 +108,7 @@ async def upload_document_to_kb(
     # 3. 调用 Service 处理流程
     try:
         doc, chunks_count = await service.process_and_add_document(
-            kb_uid=kb_uid,
+            kb_id=kb_id,
             name=name,
             source_type=source_type,
             content=doc_content,
@@ -117,10 +117,10 @@ async def upload_document_to_kb(
 
         return success_response(
             data={
-                "document_uid": doc.document_uid,
+                "document_id": doc.document_id,
                 "name": doc.name,
                 "chunks_count": chunks_count,
-                "kb_uid": kb_uid,
+                "kb_id": kb_id,
             }
         )
     except Exception as e:
@@ -129,17 +129,17 @@ async def upload_document_to_kb(
         )
 
 
-@router.get("/knowledge-bases/{kb_uid}/documents", summary="获取知识库下的文档列表")
+@router.get("/knowledge-bases/{kb_id}/documents", summary="获取知识库下的文档列表")
 async def list_kb_documents(
-        kb_uid: str,
+        kb_id: str,
         service: KnowledgeBaseService = Depends(get_kb_service),
 ):
-    docs = await service.get_kb_documents(kb_uid)
+    docs = await service.get_kb_documents(kb_id)
     return success_response(
         data={
             "items": [
                 {
-                    "document_uid": d.document_uid,
+                    "document_id": d.document_id,
                     "name": d.name,
                     "source_type": d.source_type,
                     "status": d.status,
@@ -153,21 +153,21 @@ async def list_kb_documents(
 
 
 @router.delete(
-    "/knowledge-bases/{kb_uid}/documents/{document_uid}", summary="从知识库移除文档"
+    "/knowledge-bases/{kb_id}/documents/{document_id}", summary="从知识库移除文档"
 )
 async def delete_document_from_kb(
-        kb_uid: str,
-        document_uid: str,
+        kb_id: str,
+        document_id: str,
         service: KnowledgeBaseService = Depends(get_kb_service),
 ):
     # 验证 KB 是否匹配
-    docs = await service.get_kb_documents(kb_uid)
-    if not any(d.document_uid == document_uid for d in docs):
+    docs = await service.get_kb_documents(kb_id)
+    if not any(d.document_id == document_id for d in docs):
         raise HTTPException(
             status_code=404, detail="Document not found in this Knowledge Base"
         )
 
-    success = await service.delete_document(document_uid)
+    success = await service.delete_document(document_id)
     if not success:
         raise HTTPException(status_code=500, detail="Failed to delete document")
 

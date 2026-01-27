@@ -27,7 +27,7 @@ class EventBus:
     def __init__(self):
         # EventSubscriber 订阅者列表
         self._subscribers: List["EventSubscriber"] = []
-        # task_id -> asyncio.Queue (用于 SSE 等异步消费)
+        # task_id -> asyncio.Queue
         self._event_queues: Dict[str, asyncio.Queue] = {}
         self._initialized = True
 
@@ -74,17 +74,6 @@ class EventBus:
                 logger.info(f"订阅者注册 | subscriber: {subscriber_name}, event_types: {event_types}")
             else:
                 logger.info(f"订阅者注册 | subscriber: {subscriber_name}, event_types: ALL")
-
-    def unregister_subscriber(self, subscriber: "EventSubscriber") -> None:
-        """注销订阅者
-        
-        Args:
-            subscriber: 要注销的订阅者
-        """
-        if subscriber in self._subscribers:
-            self._subscribers.remove(subscriber)
-            subscriber_name = subscriber.__class__.__name__
-            logger.info(f"订阅者注销 | subscriber: {subscriber_name}")
 
     def get_or_create_queue(self, task_id: str) -> asyncio.Queue:
         """获取或创建事件队列（供 SSE 等异步消费）"""

@@ -42,7 +42,7 @@ class ContextWindow:
     """
 
     # 聚合根标识
-    conversation_uid: str
+    conversation_id: str
 
     # 值对象
     token_budget: TokenBudget
@@ -60,7 +60,7 @@ class ContextWindow:
     @classmethod
     def create(
             cls,
-            conversation_uid: str,
+            conversation_id: str,
             max_tokens: int = 40000,
             compression_threshold: float = 0.8,
             max_turns: int = 6,
@@ -68,7 +68,7 @@ class ContextWindow:
         """创建新的上下文窗口
 
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             max_tokens: 最大token数
             compression_threshold: 压缩阈值（0.0-1.0）
             max_turns: 最大轮次数
@@ -77,7 +77,7 @@ class ContextWindow:
             新的ContextWindow实例
         """
         window = cls(
-            conversation_uid=conversation_uid,
+            conversation_id=conversation_id,
             token_budget=TokenBudget(max_tokens),
             compression_threshold=CompressionThreshold(compression_threshold),
             turn_window=TurnWindow(max_turns),
@@ -90,7 +90,7 @@ class ContextWindow:
         # 发布创建事件
         window._events.append(
             ContextWindowCreated(
-                conversation_uid=conversation_uid,
+                conversation_id=conversation_id,
                 max_tokens=max_tokens,
                 compression_threshold=compression_threshold,
                 max_turns=max_turns,
@@ -98,7 +98,7 @@ class ContextWindow:
         )
 
         logger.info(
-            f"创建上下文窗口 | conversation: {conversation_uid}, "
+            f"创建上下文窗口 | conversation: {conversation_id}, "
             f"max_tokens: {max_tokens}, threshold: {compression_threshold}"
         )
 
@@ -114,7 +114,7 @@ class ContextWindow:
             ValueError: 如果上下文已耗尽
         """
         if self._is_exhausted:
-            raise ValueError(f"上下文已耗尽，无法添加更多消息: {self.conversation_uid}")
+            raise ValueError(f"上下文已耗尽，无法添加更多消息: {self.conversation_id}")
 
         self.messages.append(message)
         message_tokens = count_message_tokens(message.content or "")
@@ -123,7 +123,7 @@ class ContextWindow:
         # 发布消息添加事件
         self._events.append(
             MessageAddedToContext(
-                conversation_uid=self.conversation_uid,
+                conversation_id=self.conversation_id,
                 message_role=message.role,
                 message_tokens=message_tokens,
                 total_tokens=self._current_tokens,
@@ -174,7 +174,7 @@ class ContextWindow:
             # 发布耗尽事件
             self._events.append(
                 ContextExhausted(
-                    conversation_uid=self.conversation_uid,
+                    conversation_id=self.conversation_id,
                     current_tokens=self._current_tokens,
                     max_tokens=self.token_budget.max_tokens,
                     message_count=len(self.messages),
@@ -183,7 +183,7 @@ class ContextWindow:
             )
 
             logger.warning(
-                f"上下文已耗尽 | conversation: {self.conversation_uid}, "
+                f"上下文已耗尽 | conversation: {self.conversation_id}, "
                 f"tokens: {self._current_tokens}/{self.token_budget.max_tokens}, "
                 f"reason: {reason}"
             )
@@ -231,7 +231,7 @@ class ContextWindow:
         # 发布压缩事件
         self._events.append(
             ContextCompressed(
-                conversation_uid=self.conversation_uid,
+                conversation_id=self.conversation_id,
                 original_message_count=original_count,
                 compressed_message_count=result.compressed_count,
                 original_tokens=original_tokens,
@@ -297,7 +297,7 @@ class ContextWindow:
         # 发布事件
         self._events.append(
             ContextCompressed(
-                conversation_uid=self.conversation_uid,
+                conversation_id=self.conversation_id,
                 original_message_count=original_count,
                 compressed_message_count=len(compressed),
                 original_tokens=self._current_tokens,  # 近似值
@@ -378,7 +378,7 @@ class ContextWindow:
     def __repr__(self) -> str:
         return (
             f"ContextWindow("
-            f"conversation={self.conversation_uid}, "
+            f"conversation={self.conversation_id}, "
             f"tokens={self._current_tokens}/{self.token_budget.max_tokens}, "
             f"usage={self.usage_ratio:.2%}, "
             f"messages={len(self.messages)}, "

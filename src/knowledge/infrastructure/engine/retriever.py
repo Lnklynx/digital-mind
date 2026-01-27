@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from typing import List
 
-from src._interfaces.api.dependencies import get_vector_store
-from ...domain.types import RetrievalResult, EngineConfig
-from ..persistence.models import KnowledgeBase
-from src._infrastructure.embedding.infrastructure.persistence.vector_store import VectorStore
+from src._infrastructure.embedding.infrastructure.persistence.vector_store import get_vector_store
 from src._infrastructure.embedding.registry import EmbedderRegistry
 from src._shared.utils.logger import get_logger
+from ..persistence.models import KnowledgeBase
+from ...domain.types import RetrievalResult, EngineConfig
 
 logger = get_logger(__name__)
 
@@ -15,42 +14,42 @@ logger = get_logger(__name__)
 class KnowledgeRetrievalService:
     """知识库检索服务"""
 
-    def __init__(self, vector_store: VectorStore):
-        self.vector_store = vector_store
+    def __init__(self):
+        self.vector_store = get_vector_store()
 
     async def search(
             self,
             query: str,
-            kb_uids: List[str] | None = None,
-            doc_uids: List[str] | None = None,
+            kb_ids: List[str] | None = None,
+            doc_ids: List[str] | None = None,
             top_k: int = 5,
             score_threshold: float = 0.0
     ) -> List[RetrievalResult]:
         """通用检索方法"""
 
         # 按文档检索：需要先找到文档所属 KB
-        if doc_uids:
-            return await self._search_by_docs(query, doc_uids, top_k, score_threshold)
+        if doc_ids:
+            return await self._search_by_docs(query, doc_ids, top_k, score_threshold)
 
         # 按 KB 检索或全局检索
-        target_kbs = await self._resolve_target_kbs(kb_uids)
+        target_kbs = await self._resolve_target_kbs(kb_ids)
         if not target_kbs:
             logger.warning("[Retrieval] No knowledge bases found")
             return []
 
         return await self._search_across_kbs(query, target_kbs, top_k, score_threshold)
 
-    async def _resolve_target_kbs(self, kb_uids: List[str] | None) -> List[KnowledgeBase]:
+    async def _resolve_target_kbs(self, kb_ids: List[str] | None) -> List[KnowledgeBase]:
         """解析目标 KB 列表"""
         from src._infrastructure.database import async_session
         from src.knowledge.infrastructure.persistence import KnowledgeBaseRepo
 
         async with async_session() as db:
             repo = KnowledgeBaseRepo(db)
-            if kb_uids:
+            if kb_ids:
                 kbs = []
-                for uid in kb_uids:
-                    kb = await repo.get_by_uid(uid)
+                for uid in kb_ids:
+                    kb = await repo.get_by_id(uid)
                     if kb:
                         kbs.append(kb)
                 return kbs
@@ -70,7 +69,7 @@ class KnowledgeRetrievalService:
 
         for kb in kbs:
             config = EngineConfig.from_kb(kb)
-            collection_name = config.collection_name or f"kb_{kb.kb_uid}"
+            collection_name = config.collection_name or f"kb_{kb.kb_id}"
 
             # 检查 collection 是否存在
             try:
@@ -91,7 +90,7 @@ class KnowledgeRetrievalService:
                 )
                 all_results.extend(self._parse_results(results, score_threshold, top_k))
             except Exception as e:
-                logger.warning(f"[Retrieval] Search failed for kb={kb.kb_uid}: {e}")
+                logger.warning(f"[Retrieval] Search failed for kb={kb.kb_id}: {e}")
                 continue
 
         # 合并排序
@@ -101,7 +100,7 @@ class KnowledgeRetrievalService:
     async def _search_by_docs(
             self,
             query: str,
-            doc_uids: List[str],
+            doc_ids: List[str],
             top_k: int,
             score_threshold: float
     ) -> List[RetrievalResult]:
@@ -116,10 +115,10 @@ class KnowledgeRetrievalService:
 
             # 按 KB 分组文档
             kb_docs_map: dict[int, List[str]] = {}
-            for doc_uid in doc_uids:
-                doc = await doc_repo.get_by_uid(doc_uid)
+            for doc_id in doc_ids:
+                doc = await doc_repo.get_by_id(doc_id)
                 if doc and doc.kb_id:
-                    kb_docs_map.setdefault(doc.kb_id, []).append(doc_uid)
+                    kb_docs_map.setdefault(doc.kb_id, []).append(doc_id)
 
             all_results = []
             for kb_id, uids in kb_docs_map.items():
@@ -128,12 +127,12 @@ class KnowledgeRetrievalService:
                     continue
 
                 config = EngineConfig.from_kb(kb)
-                collection_name = config.collection_name or f"kb_{kb.kb_uid}"
+                collection_name = config.collection_name or f"kb_{kb.kb_id}"
                 embedder = EmbedderRegistry.get(config.embedding_model, config.embedding_model_dir)
 
                 try:
                     query_embedding = embedder.embed_text(query)
-                    where_filter = {"document_uid": uids[0]} if len(uids) == 1 else {"document_uid": {"$in": uids}}
+                    where_filter = {"document_id": uids[0]} if len(uids) == 1 else {"document_id": {"$in": uids}}
 
                     results = self.vector_store.search(
                         query_embedding=query_embedding,
@@ -143,7 +142,7 @@ class KnowledgeRetrievalService:
                     )
                     all_results.extend(self._parse_results(results, score_threshold, top_k))
                 except Exception as e:
-                    logger.warning(f"[Retrieval] Search failed for docs in kb={kb.kb_uid}: {e}")
+                    logger.warning(f"[Retrieval] Search failed for docs in kb={kb.kb_id}: {e}")
                     continue
 
             all_results.sort(key=lambda x: x.score, reverse=True)
@@ -166,21 +165,13 @@ class KnowledgeRetrievalService:
                 content=documents[i],
                 score=score,
                 metadata=meta,
-                document_uid=meta.get("document_uid", ""),
-                chunk_uid=ids[i],
-                kb_uid=meta.get("kb_uid", "")
+                document_id=meta.get("document_id", ""),
+                chunk_id=ids[i],
+                kb_id=meta.get("kb_id", "")
             ))
 
         return parsed
 
 
-_retrieval_service: KnowledgeRetrievalService | None = None
-
-
-def get_retrieval_service() -> KnowledgeRetrievalService:
-    """获取检索服务（进程单例）"""
-    global _retrieval_service
-    if _retrieval_service is None:
-        vs = get_vector_store()
-        _retrieval_service = KnowledgeRetrievalService(vector_store=vs)
-    return _retrieval_service
+# 全局唯一实例
+kb_retrieval_service: KnowledgeRetrievalService()

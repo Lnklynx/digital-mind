@@ -6,9 +6,8 @@ from typing import Sequence
 
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from .models import Entity, MemoryEntity, Memory
+from .models import ApexEntityLink, Entity, Memory
 
 
 class EntityRepo:
@@ -22,9 +21,9 @@ class EntityRepo:
         await self._db.flush()
         return entity
 
-    async def get_by_uid(self, entity_uid: str) -> Entity | None:
+    async def get_by_id(self, entity_id: str) -> Entity | None:
         stmt = select(Entity).where(
-            Entity.entity_uid == entity_uid,
+            Entity.entity_id == entity_id,
             Entity.is_deleted == False
         )
         result = await self._db.execute(stmt)
@@ -33,7 +32,7 @@ class EntityRepo:
     async def get_by_name(
             self,
             name: str,
-            user_id: int | None = None
+            user_id: str | None = None
     ) -> Entity | None:
         """按名称精确查找（大小写不敏感）"""
         stmt = select(Entity).where(
@@ -49,7 +48,7 @@ class EntityRepo:
             self,
             name: str,
             entity_type: str,
-            user_id: int | None = None,
+            user_id: str | None = None,
             description: str | None = None
     ) -> Entity:
         """查找或创建实体（不提交事务）"""
@@ -76,7 +75,7 @@ class EntityRepo:
 
     async def list_by_user(
             self,
-            user_id: int | None = None,
+            user_id: str | None = None,
             entity_type: str | None = None,
             limit: int = 100
     ) -> Sequence[Entity]:
@@ -97,7 +96,7 @@ class EntityRepo:
     async def search_by_name(
             self,
             query: str,
-            user_id: int | None = None,
+            user_id: str | None = None,
             limit: int = 10
     ) -> Sequence[Entity]:
         """模糊搜索实体名称"""
@@ -114,15 +113,15 @@ class EntityRepo:
 
     async def get_related_memories(
             self,
-            entity_uid: str,
+            entity_id: str,
             limit: int = 20
     ) -> Sequence[Memory]:
         """获取与实体关联的记忆"""
         stmt = (
             select(Memory)
-            .join(MemoryEntity, Memory.memory_uid == MemoryEntity.memory_uid)
+            .join(ApexEntityLink, Memory.memory_id == ApexEntityLink.memory_id)
             .where(
-                MemoryEntity.entity_uid == entity_uid,
+                ApexEntityLink.entity_id == entity_id,
                 Memory.is_deleted == False,
                 Memory.superseded_by == None
             )
@@ -148,33 +147,26 @@ class MemoryEntityRepo:
 
     async def create_link(
             self,
-            memory_uid: str,
-            entity_uid: str,
+            memory_id: str,
+            entity_id: str,
             relation_type: str = "context",
-            memory_id: int | None = None,
-            entity_id: int | None = None
-    ) -> MemoryEntity:
-        link = MemoryEntity(
-            memory_uid=memory_uid,
-            entity_uid=entity_uid,
-            relation_type=relation_type,
+    ) -> ApexEntityLink:
+        link = ApexEntityLink(
             memory_id=memory_id,
-            entity_id=entity_id
+            entity_id=entity_id,
+            relation_type=relation_type,
         )
         self._db.add(link)
         await self._db.flush()
         return link
 
-    async def get_entities_for_memory(
-            self,
-            memory_uid: str
-    ) -> Sequence[Entity]:
+    async def get_entities_for_memory(self, memory_id: str) -> Sequence[Entity]:
         """获取记忆关联的所有实体"""
         stmt = (
             select(Entity)
-            .join(MemoryEntity, Entity.entity_uid == MemoryEntity.entity_uid)
+            .join(ApexEntityLink, Entity.entity_id == ApexEntityLink.entity_id)
             .where(
-                MemoryEntity.memory_uid == memory_uid,
+                ApexEntityLink.memory_id == memory_id,
                 Entity.is_deleted == False
             )
         )
@@ -183,15 +175,15 @@ class MemoryEntityRepo:
 
     async def get_memories_for_entity(
             self,
-            entity_uid: str,
+            entity_id: str,
             limit: int = 50
     ) -> Sequence[Memory]:
         """获取实体关联的所有记忆"""
         stmt = (
             select(Memory)
-            .join(MemoryEntity, Memory.memory_uid == MemoryEntity.memory_uid)
+            .join(ApexEntityLink, Memory.memory_id == ApexEntityLink.memory_id)
             .where(
-                MemoryEntity.entity_uid == entity_uid,
+                ApexEntityLink.entity_id == entity_id,
                 Memory.is_deleted == False,
                 Memory.superseded_by == None
             )
@@ -203,20 +195,20 @@ class MemoryEntityRepo:
 
     async def find_memories_by_entities(
             self,
-            entity_uids: list[str],
-            user_id: int | None = None,
+            entity_ids: list[str],
+            user_id: str | None = None,
             limit: int = 20
     ) -> Sequence[tuple[Memory, int]]:
         """查找与给定实体关联的记忆（按关联实体数量排序）"""
-        if not entity_uids:
+        if not entity_ids:
             return []
-        entity_count = func.count(MemoryEntity.entity_uid).label('entity_count')
+        entity_count = func.count(ApexEntityLink.entity_id).label('entity_count')
 
         stmt = (
             select(Memory, entity_count)
-            .join(MemoryEntity, Memory.memory_uid == MemoryEntity.memory_uid)
+            .join(ApexEntityLink, Memory.memory_id == ApexEntityLink.memory_id)
             .where(
-                MemoryEntity.entity_uid.in_(entity_uids),
+                ApexEntityLink.entity_id.in_(entity_ids),
                 Memory.is_deleted == False,
                 Memory.superseded_by == None
             )
@@ -234,16 +226,16 @@ class MemoryEntityRepo:
     async def find_memories_by_entity_names(
             self,
             query: str,
-            user_id: int | None = None,
+            user_id: str | None = None,
             limit: int = 20
     ) -> Sequence[tuple[Memory, int]]:
         """通过实体名称模糊匹配直接查找关联记忆（单次查询）"""
-        entity_count = func.count(MemoryEntity.entity_uid).label('entity_count')
+        entity_count = func.count(ApexEntityLink.entity_id).label('entity_count')
 
         stmt = (
             select(Memory, entity_count)
-            .join(MemoryEntity, Memory.memory_uid == MemoryEntity.memory_uid)
-            .join(Entity, Entity.entity_uid == MemoryEntity.entity_uid)
+            .join(ApexEntityLink, Memory.memory_id == ApexEntityLink.memory_id)
+            .join(Entity, Entity.entity_id == ApexEntityLink.entity_id)
             .where(
                 Entity.name.ilike(f"%{query}%"),
                 Entity.is_deleted == False,
@@ -261,9 +253,9 @@ class MemoryEntityRepo:
         result = await self._db.execute(stmt)
         return result.all()
 
-    async def delete_links_for_memory(self, memory_uid: str) -> int:
+    async def delete_links_for_memory(self, memory_id: str) -> int:
         """删除记忆的所有实体关联（不提交事务）"""
-        stmt = select(MemoryEntity).where(MemoryEntity.memory_uid == memory_uid)
+        stmt = select(ApexEntityLink).where(ApexEntityLink.memory_id == memory_id)
         result = await self._db.execute(stmt)
         links = result.scalars().all()
 

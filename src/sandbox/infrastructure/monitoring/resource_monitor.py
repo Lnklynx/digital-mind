@@ -2,14 +2,14 @@
 
 实现IResourceMonitor接口，监控系统资源使用。
 """
-import logging
 import psutil
 from collections import defaultdict
 from datetime import datetime, timedelta
 
+from src._shared.utils.logger import get_logger
 from src.sandbox.domain import IResourceMonitor, ResourceUsage, ResourceLimits
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class SystemResourceMonitor(IResourceMonitor):

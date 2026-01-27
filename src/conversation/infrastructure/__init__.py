@@ -1,8 +1,7 @@
-"""Conversation Infrastructure 层
+"""Conversation Infrastructure 层"""
 
-包含会话、消息和任务的仓储实现。
-"""
+from .persistence.conversation_repo import ConversationRepo, conv_repo
+from .persistence.message_repo import MessageRepo, message_repo
+from .persistence.task_repo import task_repo
 
-from .persistence import ConversationRepo, MessageRepo, TaskRepositoryImpl
-
-__all__ = ["ConversationRepo", "MessageRepo", "TaskRepositoryImpl"]
+__all__ = ["ConversationRepo", "conv_repo", "MessageRepo", "message_repo", "task_repo"]

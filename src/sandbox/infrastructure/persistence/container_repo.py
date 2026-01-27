@@ -2,9 +2,9 @@
 
 实现IContainerRepository接口，管理Docker容器。
 """
-import logging
 from typing import Any
 
+from src._shared.utils.logger import get_logger
 from src.sandbox.domain import Container, ContainerState, IContainerRepository
 
 try:
@@ -16,7 +16,7 @@ except ImportError:
     DockerContainer = Any  # type: ignore
     DOCKER_AVAILABLE = False
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class DockerContainerRepository(IContainerRepository):

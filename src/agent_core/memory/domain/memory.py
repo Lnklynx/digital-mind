@@ -33,8 +33,8 @@ class Memory:
 
     # 标识
     id: str  # 内部ID
-    memory_uid: str  # 业务唯一标识
-    user_id: int
+    memory_id: str  # 业务唯一标识
+    user_id: str
 
     # 核心内容
     content: str
@@ -67,7 +67,7 @@ class Memory:
     @classmethod
     def create(
             cls,
-            user_id: int,
+            user_id: str,
             content: str,
             memory_type: str,
             confidence: float,
@@ -89,12 +89,12 @@ class Memory:
         Returns:
             Memory实例
         """
-        memory_uid = uuid4().hex
+        memory_id = uuid4().hex
         now = datetime.now()
 
         memory = cls(
             id="",  # 由Repository设置
-            memory_uid=memory_uid,
+            memory_id=memory_id,
             user_id=user_id,
             content=content,
             memory_type=memory_type,
@@ -115,7 +115,7 @@ class Memory:
         from .events import MemoryRetained
         memory._events.append(
             MemoryRetained(
-                memory_uid=memory_uid,
+                memory_id=memory_id,
                 user_id=user_id,
                 content=content,
                 confidence=confidence,
@@ -141,7 +141,7 @@ class Memory:
         """
         if self.superseded_by is not None:
             raise InvalidOperationError(
-                f"记忆 {self.memory_uid} 已被 {self.superseded_by} 替代，不能重复替代"
+                f"记忆 {self.memory_id} 已被 {self.superseded_by} 替代，不能重复替代"
             )
 
         if new_memory.version <= self.version:
@@ -149,15 +149,15 @@ class Memory:
                 f"新记忆的版本 ({new_memory.version}) 必须高于当前版本 ({self.version})"
             )
 
-        self.superseded_by = new_memory.memory_uid
+        self.superseded_by = new_memory.memory_id
         self.superseded_at = datetime.now()
 
         # 发布领域事件
         from .events import MemorySuperseded
         self._events.append(
             MemorySuperseded(
-                old_memory_uid=self.memory_uid,
-                new_memory_uid=new_memory.memory_uid,
+                old_memory_id=self.memory_id,
+                new_memory_id=new_memory.memory_id,
                 reason="冲突解决",
                 old_version=self.version,
                 new_version=new_memory.version,
@@ -184,7 +184,7 @@ class Memory:
             from .events import MemoryDegraded
             self._events.append(
                 MemoryDegraded(
-                    memory_uid=self.memory_uid,
+                    memory_id=self.memory_id,
                     old_confidence=old_confidence,
                     new_confidence=self.confidence.value,
                     reason=f"自动衰减 ({days_passed}天未访问)",
@@ -212,7 +212,7 @@ class Memory:
         from .events import MemoryUpdated
         self._events.append(
             MemoryUpdated(
-                memory_uid=self.memory_uid,
+                memory_id=self.memory_id,
                 old_content=old_content,
                 new_content=new_content,
                 new_version=self.version,
@@ -227,18 +227,18 @@ class Memory:
         """
         # 检查是否已存在
         for existing in self.entities:
-            if existing.entity_uid == entity_link.entity_uid:
+            if existing.entity_id == entity_link.entity_id:
                 return  # 已存在，不重复添加
 
         self.entities.append(entity_link)
 
-    def remove_entity_link(self, entity_uid: str) -> None:
+    def remove_entity_link(self, entity_id: str) -> None:
         """移除实体链接
 
         Args:
-            entity_uid: 实体UID
+            entity_id: 实体UID
         """
-        self.entities = [e for e in self.entities if e.entity_uid != entity_uid]
+        self.entities = [e for e in self.entities if e.entity_id != entity_id]
 
     def is_active(self) -> bool:
         """是否活跃（未被替代）"""
@@ -268,7 +268,7 @@ class Memory:
 
     def __repr__(self) -> str:
         return (
-            f"Memory(uid={self.memory_uid[:8]}..., "
+            f"Memory(uid={self.memory_id[:8]}..., "
             f"type={self.memory_type}, "
             f"confidence={self.confidence.value:.2f}, "
             f"importance={self.importance.value:.2f}, "

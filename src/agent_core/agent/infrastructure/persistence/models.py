@@ -24,7 +24,7 @@ class AgentType(str, Enum):
 class AgentConfigModel(SQLModelBase, table=True):
     """Agent 配置"""
 
-    __tablename__ = "cfg_agent"
+    __tablename__ = "apex_agent"
 
     agent_id: str = Field(unique=True, index=True, description="Agent 唯一标识")
     name: str = Field(description="显示名称")

@@ -6,9 +6,8 @@ from typing import Sequence
 
 from sqlalchemy import select, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from .models import Memory, MemoryEntity
+from .models import Memory
 
 
 class MemoryRepo:
@@ -22,18 +21,18 @@ class MemoryRepo:
         await self._db.flush()
         return memory
 
-    async def get_by_uid(self, memory_uid: str) -> Memory | None:
+    async def get_by_id(self, memory_id: str) -> Memory | None:
         stmt = select(Memory).where(
-            Memory.memory_uid == memory_uid,
+            Memory.memory_id == memory_id,
             Memory.is_deleted == False,
             Memory.superseded_by == None
-        ).options(selectinload(Memory.entity_links))
+        )
         result = await self._db.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_id(self, memory_id: int) -> Memory | None:
+    async def get_by_pk(self, id: int) -> Memory | None:
         stmt = select(Memory).where(
-            Memory.id == memory_id,
+            Memory.id == id,
             Memory.is_deleted == False
         )
         result = await self._db.execute(stmt)
@@ -41,7 +40,7 @@ class MemoryRepo:
 
     async def list_by_user(
             self,
-            user_id: int | None = None,
+            user_id: str | None = None,
             memory_type: str | None = None,
             limit: int = 100,
             include_superseded: bool = False
@@ -64,7 +63,7 @@ class MemoryRepo:
 
     async def list_active(
             self,
-            user_id: int | None = None,
+            user_id: str | None = None,
             min_importance: float = 0.0,
             limit: int = 100,
             time_start: datetime | None = None,
@@ -95,7 +94,7 @@ class MemoryRepo:
     async def search_fulltext(
             self,
             query: str,
-            user_id: int | None = None,
+            user_id: str | None = None,
             top_k: int = 10
     ) -> Sequence[tuple[Memory, float]]:
         """PostgreSQL 全文检索"""
@@ -119,7 +118,7 @@ class MemoryRepo:
     async def find_similar_by_content(
             self,
             content: str,
-            user_id: int | None = None,
+            user_id: str | None = None,
             limit: int = 5
     ) -> Sequence[Memory]:
         """基于内容的相似记忆查找（用于冲突检测）"""
@@ -143,39 +142,39 @@ class MemoryRepo:
         await self._db.flush()
         return memory
 
-    async def update_access(self, memory_uid: str) -> None:
+    async def update_access(self, memory_id: str) -> None:
         """更新访问计数和时间（不提交事务）"""
-        stmt = select(Memory).where(Memory.memory_uid == memory_uid)
+        stmt = select(Memory).where(Memory.memory_id == memory_id)
         result = await self._db.execute(stmt)
         memory = result.scalar_one_or_none()
         if memory:
             memory.access_count += 1
             memory.last_accessed_at = datetime.now()
 
-    async def update_access_batch(self, memory_uids: list[str]) -> int:
+    async def update_access_batch(self, memory_ids: list[str]) -> int:
         """批量更新访问计数和时间"""
-        if not memory_uids:
+        if not memory_ids:
             return 0
         now = datetime.now()
         stmt = text("""
-            UPDATE notes_memory 
+            UPDATE apex_memory
             SET access_count = access_count + 1,
                 last_accessed_at = :now,
                 updated_at = :now
-            WHERE memory_uid = ANY(:uids)
+            WHERE memory_id = ANY(:ids)
               AND is_deleted = FALSE
         """)
-        result = await self._db.execute(stmt, {"uids": memory_uids, "now": now})
-        await self._db.commit()
+        result = await self._db.execute(stmt, {"ids": memory_ids, "now": now})
+        await self._db.flush()
         return result.rowcount
 
-    async def supersede(self, old_uid: str, new_uid: str) -> None:
+    async def supersede(self, old_id: str, new_id: str) -> None:
         """标记旧记忆被新记忆取代（不提交事务）"""
-        stmt = select(Memory).where(Memory.memory_uid == old_uid)
+        stmt = select(Memory).where(Memory.memory_id == old_id)
         result = await self._db.execute(stmt)
         memory = result.scalar_one_or_none()
         if memory:
-            memory.superseded_by = new_uid
+            memory.superseded_by = new_id
 
     async def decay_importance(
             self,
@@ -189,10 +188,10 @@ class MemoryRepo:
         )
 
         stmt = text("""
-            UPDATE notes_memory 
+            UPDATE apex_memory
             SET importance = GREATEST(:min_importance, importance * :decay_factor),
                 updated_at = NOW()
-            WHERE is_deleted = FALSE 
+            WHERE is_deleted = FALSE
               AND superseded_by IS NULL
               AND (last_accessed_at IS NULL OR last_accessed_at < :threshold_date)
               AND importance > :min_importance
@@ -209,9 +208,9 @@ class MemoryRepo:
     async def soft_delete(self, memory: Memory) -> None:
         memory.is_deleted = True
 
-    async def degrade_importance(self, memory_uid: str, factor: float = 0.8) -> bool:
+    async def degrade_importance(self, memory_id: str, factor: float = 0.8) -> bool:
         """降低指定记忆的重要性（不提交事务）"""
-        stmt = select(Memory).where(Memory.memory_uid == memory_uid)
+        stmt = select(Memory).where(Memory.memory_id == memory_id)
         result = await self._db.execute(stmt)
         memory = result.scalar_one_or_none()
         if memory:
@@ -219,7 +218,7 @@ class MemoryRepo:
             return True
         return False
 
-    async def count_by_user(self, user_id: int | None = None) -> int:
+    async def count_by_user(self, user_id: str | None = None) -> int:
         stmt = select(func.count(Memory.id)).where(
             Memory.is_deleted == False,
             Memory.superseded_by == None

@@ -22,7 +22,7 @@ class ResourceCreateRequest(BaseModel):
 
 
 class ResourceResponse(BaseModel):
-    resource_uid: str
+    resource_id: str
     filename: str
     content_type: str
     size: int

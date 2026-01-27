@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from src._infrastructure.event import persistence_subscriber
 from src._infrastructure.websocket.api import router as websocket_router
-from src._interfaces.api.dependencies import get_websocket_services
+from src._infrastructure.websocket.infrastructure.websocket_subscriber import ws_subscriber
 from src.agent_core.tools.api import router as tools_router
 from src.conversation.api import chat_router, conversation_router
 from src.knowledge.api import document_router, knowledge_router, vector_store_router
@@ -21,13 +21,25 @@ from src._shared.kernel.exceptions import BaseAppException
 from src._shared.tracing import init_tracing
 from src._infrastructure.config import get_settings
 from src._infrastructure.database import init_db
-from src._shared.utils.logger import configure_sqlalchemy_logging, get_logger, setup_logger
+from src._shared.utils.logger import configure_sqlalchemy_logging, get_logger, parse_log_level, setup_logger
 
 settings = get_settings()
 
+# 根据环境和配置确定日志级别
+def _get_log_level() -> int:
+    """根据配置和环境确定日志级别"""
+    if settings.log_level:
+        return parse_log_level(settings.log_level)
+    # 未配置时根据环境自动设置
+    if settings.app_env == "production":
+        return logging.WARNING
+    return logging.INFO  # development 环境默认 INFO
+
+_log_level = _get_log_level()
+
 # 初始化日志
-setup_logger("digital-mind", level=logging.INFO, log_dir=settings.log_dir)
-configure_sqlalchemy_logging(level=logging.WARNING)
+setup_logger("digital-mind", level=_log_level, log_dir=settings.log_dir)
+configure_sqlalchemy_logging(level=logging.WARNING)  # SQLAlchemy 始终 WARNING 避免过多输出
 logger = get_logger(__name__)
 
 
@@ -48,13 +60,8 @@ async def lifespan(app: FastAPI):
     persistence_subscriber.start()
     logger.info("事件持久化订阅者已启动")
 
-    # 初始化 WebSocket 服务
-    connection_service, message_router, ws_subscriber = get_websocket_services()
-    
     # 注册事件总线订阅者
-    from src._infrastructure.event import event_bus
-    event_bus.register_subscriber(ws_subscriber)
-    
+    ws_subscriber.start()
     logger.info("WebSocket 服务已启动")
 
     yield
@@ -107,13 +114,13 @@ def create_app() -> FastAPI:
             message=exc.message,
             data={"detail": exc.detail},
         )
-        logging.warning(f"Business exception: {exc.message}, detail: {exc.detail}")
+        logger.warning(f"Business exception: {exc.message}, detail: {exc.detail}")
         return JSONResponse(status_code=status_code, content=response_content.model_dump())
 
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception):
         """处理未捕获的系统异常"""
-        logging.error(f"Unhandled exception: {exc}", exc_info=True)
+        logger.error(f"Unhandled exception: {exc}", exc_info=True)
         response_content = error_response(
             code=90300,
             message="Internal Server Error",

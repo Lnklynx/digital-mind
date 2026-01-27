@@ -46,7 +46,7 @@ def reciprocal_rank_fusion(
         weight = weights[retriever_idx]
 
         for rank, result in enumerate(results, start=1):
-            uid = result.memory_uid
+            uid = result.memory_id
             rrf_score = weight / (k + rank)
             scores[uid] += rrf_score
 
@@ -59,13 +59,13 @@ def reciprocal_rank_fusion(
 
             source_map[uid].append(result.source)
 
-    sorted_uids = sorted(scores.keys(), key=lambda x: scores[x], reverse=True)
+    sorted_ids = sorted(scores.keys(), key=lambda x: scores[x], reverse=True)
 
     fused_results = []
-    for uid in sorted_uids[:top_k]:
+    for uid in sorted_ids[:top_k]:
         result = memory_map[uid]
         fused_results.append(RetrievalResult(
-            memory_uid=result.memory_uid,
+            memory_id=result.memory_id,
             content=result.content,
             memory_type=result.memory_type,
             score=scores[uid],
@@ -108,7 +108,7 @@ def weighted_score_fusion(
         weight = weights[retriever_idx]
 
         for result in results:
-            uid = result.memory_uid
+            uid = result.memory_id
             scores[uid] += weight * result.score
 
             if uid not in memory_map:
@@ -116,13 +116,13 @@ def weighted_score_fusion(
 
             source_map[uid].append(result.source)
 
-    sorted_uids = sorted(scores.keys(), key=lambda x: scores[x], reverse=True)
+    sorted_ids = sorted(scores.keys(), key=lambda x: scores[x], reverse=True)
 
     fused_results = []
-    for uid in sorted_uids[:top_k]:
+    for uid in sorted_ids[:top_k]:
         result = memory_map[uid]
         fused_results.append(RetrievalResult(
-            memory_uid=result.memory_uid,
+            memory_id=result.memory_id,
             content=result.content,
             memory_type=result.memory_type,
             score=scores[uid],

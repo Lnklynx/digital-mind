@@ -1,14 +1,15 @@
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, UploadFile
 
 from src._shared.kernel.responses import StandardResponse, success_response
-from src._interfaces.api.dependencies import get_speech_service, get_storage, get_current_user_id
-from src.speech.application.speech_service import SpeechService
+from src.speech.application.speech_service import speech_service
 from .schemas import (
     TranscribeResponse,
     TranscribeFromUrlRequest,
     PresignUploadRequest,
     PresignUploadResponse,
 )
+from ..._infrastructure.storage import get_storage
+from ..._shared.kernel.context_var import user_info
 
 router = APIRouter(prefix="/speech", tags=["speech"])
 
@@ -17,7 +18,6 @@ router = APIRouter(prefix="/speech", tags=["speech"])
 async def transcribe(
         file: UploadFile = File(...),
         language: str | None = Form(None),
-        service: SpeechService = Depends(get_speech_service),
 ):
     """
     上传音频文件进行语音识别
@@ -26,14 +26,13 @@ async def transcribe(
     - **language**: 语言代码（可选，如 'zh', 'en'）
     """
     audio_data = await file.read()
-    result = await service.transcribe(audio_data, language)
+    result = await speech_service.transcribe(audio_data, language)
     return success_response(data=TranscribeResponse(text=result.text))
 
 
 @router.post("/transcribe-from-url", response_model=StandardResponse[TranscribeResponse])
 async def transcribe_from_url(
         request: TranscribeFromUrlRequest,
-        service: SpeechService = Depends(get_speech_service),
 ):
     """
     通过音频 URL 进行语音识别（推荐使用此接口）
@@ -46,14 +45,13 @@ async def transcribe_from_url(
     - **audio_url**: 音频文件的公网 URL（必须可公开访问）
     - **language**: 语言代码（可选，如 'zh', 'en'）
     """
-    result = await service.transcribe_from_url(request.audio_url, request.language)
+    result = await speech_service.transcribe_from_url(request.audio_url, request.language)
     return success_response(data=TranscribeResponse(text=result.text))
 
 
 @router.post("/presign-upload", response_model=StandardResponse[PresignUploadResponse])
 async def presign_upload(
         request: PresignUploadRequest,
-        user_id: int = Depends(get_current_user_id),
 ):
     """
     获取音频上传的预签名 URL
@@ -65,6 +63,7 @@ async def presign_upload(
     - **content_type**: 内容类型（默认 audio/wav）
     """
     storage = get_storage()
+    user_id = user_info.get().user_id
 
     # 检查是否有 get_public_url 方法（OSS 存储）
     if not hasattr(storage, 'get_public_url'):

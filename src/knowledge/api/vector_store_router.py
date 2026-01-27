@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..dependencies import get_vector_store
 from src._interfaces.api.schemas.request import (
     VectorAddRequest,
     VectorUpdateRequest,
@@ -12,7 +11,7 @@ from src._interfaces.api.schemas.request import (
     VectorCollectionListResponse,
 )
 from src._shared.kernel.responses import success_response
-from ..._infrastructure.embedding import VectorStore
+from ..._infrastructure.embedding.infrastructure.persistence.vector_store import vector_store
 
 router = APIRouter()
 
@@ -22,7 +21,6 @@ router = APIRouter()
              description="向向量库添加新的向量数据")
 def add_vectors(
         request: VectorAddRequest,
-        vector_store: VectorStore = Depends(get_vector_store),
 ):
     """添加向量数据到向量库"""
     try:
@@ -39,16 +37,15 @@ def add_vectors(
                 detail="metadatas 的长度必须与 ids 一致"
             )
 
-        collection_name = request.collection_name or vector_store.DEFAULT_COLLECTION_NAME
         vector_store.add_documents(
             ids=request.ids,
             embeddings=request.embeddings,
             documents=request.documents,
             metadatas=request.metadatas,
-            collection_name=collection_name,
+            collection_name="common",
         )
         return success_response(
-            message=f"成功添加 {ids_len} 个向量到集合 '{collection_name}'"
+            message=f"成功添加 {ids_len} 个向量到集合'"
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"添加向量失败: {str(e)}")
@@ -59,7 +56,6 @@ def add_vectors(
             description="更新向量库中已存在的向量数据")
 def update_vectors(
         request: VectorUpdateRequest,
-        vector_store: VectorStore = Depends(get_vector_store),
 ):
     """更新向量库中的向量数据"""
     try:
@@ -102,7 +98,6 @@ def update_vectors(
                description="从向量库删除向量数据（支持按 ID 或 where 条件删除）")
 def delete_vectors(
         request: VectorDeleteRequest,
-        vector_store: VectorStore = Depends(get_vector_store),
 ):
     """删除向量库中的向量数据"""
     try:
@@ -134,7 +129,6 @@ def delete_vectors(
              description="根据查询向量检索最相似的文档")
 def search_vectors(
         request: VectorSearchRequest,
-        vector_store: VectorStore = Depends(get_vector_store),
 ):
     """向量检索"""
     try:
@@ -170,8 +164,7 @@ def search_vectors(
 @router.post("/vector_store/query",
              summary="元数据查询",
              description="根据元数据过滤条件查询向量库中的文档内容")
-def query_vectors(request: VectorQueryRequest,
-                  vector_store: VectorStore = Depends(get_vector_store), ):
+def query_vectors(request: VectorQueryRequest, ):
     """按元数据查询向量库"""
     try:
         results = vector_store.search_by_metadata(
@@ -200,7 +193,6 @@ def query_vectors(request: VectorQueryRequest,
             summary="列出所有集合",
             description="获取所有向量库集合的列表")
 def list_collections(
-        vector_store: VectorStore = Depends(get_vector_store),
 ):
     """列出所有向量库集合"""
     try:
@@ -217,7 +209,6 @@ def list_collections(
             description="获取指定集合的详细信息")
 def get_collection_info(
         collection_name: str,
-        vector_store: VectorStore = Depends(get_vector_store),
 ):
     """获取集合信息"""
     try:
@@ -230,8 +221,7 @@ def get_collection_info(
 @router.delete("/vector_store/collections/{collection_name}",
                summary="删除集合",
                description="删除整个向量库集合（危险操作，会删除所有数据）")
-def delete_collection(collection_name: str,
-                      vector_store: VectorStore = Depends(get_vector_store), ):
+def delete_collection(collection_name: str, ):
     """删除整个向量库集合"""
     try:
         vector_store.delete_collection(collection_name)

@@ -15,7 +15,7 @@ class LLMUsageEntity:
 
     Attributes:
         id: 数据库主键（可选，持久化后才有）
-        conversation_uid: 会话UID
+        conversation_id: 会话UID
         task_id: 任务ID（可选）
         model: 模型名称
         prompt_tokens: Prompt token数
@@ -27,7 +27,7 @@ class LLMUsageEntity:
         scene: 调用场景（agent_core/summary等）
         created_at: 创建时间
     """
-    conversation_uid: str
+    conversation_id: str
     model: str
     prompt_tokens: int
     completion_tokens: int
@@ -48,7 +48,7 @@ class LLMUsageEntity:
         """
         return {
             "id": self.id,
-            "conversation_uid": self.conversation_uid,
+            "conversation_id": self.conversation_id,
             "task_id": self.task_id,
             "model": self.model,
             "prompt_tokens": self.prompt_tokens,
@@ -73,7 +73,7 @@ class LLMUsageEntity:
         """
         return cls(
             id=data.get("id"),
-            conversation_uid=data["conversation_uid"],
+            conversation_id=data["conversation_id"],
             task_id=data.get("task_id"),
             model=data["model"],
             prompt_tokens=data["prompt_tokens"],

@@ -63,7 +63,7 @@ class ConflictDetector:
             if jaccard > 0.7:
                 conflicts.append(ConflictResult(
                     conflict_type=ConflictType.DUPLICATE,
-                    existing_memory_uid=memory.memory_uid,
+                    existing_memory_id=memory.memory_id,
                     existing_content=memory.content,
                     similarity_score=jaccard,
                     suggestion="discard_new"
@@ -71,7 +71,7 @@ class ConflictDetector:
             elif jaccard > 0.4:
                 conflicts.append(ConflictResult(
                     conflict_type=ConflictType.UPDATE,
-                    existing_memory_uid=memory.memory_uid,
+                    existing_memory_id=memory.memory_id,
                     existing_content=memory.content,
                     similarity_score=jaccard,
                     suggestion="supersede"
@@ -145,7 +145,7 @@ class ConflictDetector:
 
                 conflicts.append(ConflictResult(
                     conflict_type=conflict_type,
-                    existing_memory_uid=memory.memory_uid,
+                    existing_memory_id=memory.memory_id,
                     existing_content=memory.content,
                     similarity_score=float(item.get("similarity", 0.5)),
                     suggestion=item.get("suggestion", "keep_both")

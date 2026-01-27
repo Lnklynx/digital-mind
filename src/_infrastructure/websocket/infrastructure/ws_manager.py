@@ -1,12 +1,11 @@
 """WebSocket 连接管理器"""
 
-import asyncio
-import json
 import uuid
-from typing import Dict, Optional, Set, Any
-from fastapi import WebSocket, WebSocketDisconnect
+from typing import Dict, Optional, Set
 
-from src._infrastructure.websocket.domain import Connection, ConnectionState
+from fastapi import WebSocket
+
+from src._infrastructure.websocket.domain import Connection
 from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -25,12 +24,12 @@ class WebSocketManager:
     def __init__(self):
         # 内存中的活跃连接：connection_id -> (WebSocket, Connection)
         self._connections: Dict[str, tuple[WebSocket, Connection]] = {}
-        # 会话订阅索引：conversation_uid -> Set[connection_id]
+        # 会话订阅索引：conversation_id -> Set[connection_id]
         self._subscriptions: Dict[str, Set[str]] = {}
         # 用户连接索引：user_id -> Set[connection_id]
-        self._user_connections: Dict[int, Set[str]] = {}
+        self._user_connections: Dict[str, Set[str]] = {}
 
-    async def connect(self, websocket: WebSocket, user_id: int, device_id: Optional[str] = None) -> Connection:
+    async def connect(self, websocket: WebSocket, user_id: str, device_id: Optional[str] = None) -> Connection:
         """建立WebSocket连接
         
         Args:
@@ -88,12 +87,12 @@ class WebSocketManager:
 
         logger.info(f"WebSocket连接断开 | conn_id: {connection_id}")
 
-    async def subscribe(self, connection_id: str, conversation_uid: str) -> Optional[str]:
+    async def subscribe(self, connection_id: str, conversation_id: str) -> Optional[str]:
         """订阅会话
         
         Args:
             connection_id: 连接ID
-            conversation_uid: 要订阅的会话UID
+            conversation_id: 要订阅的会话UID
             
         Returns:
             之前订阅的会话UID（如果有）
@@ -102,14 +101,14 @@ class WebSocketManager:
             return None
 
         _, conn = self._connections[connection_id]
-        old_subscription = conn.subscribe(conversation_uid)
+        old_subscription = conn.subscribe(conversation_id)
 
         # 更新内存索引
         if old_subscription:
             await self._remove_subscription(connection_id, old_subscription)
-        await self._add_subscription(connection_id, conversation_uid)
+        await self._add_subscription(connection_id, conversation_id)
 
-        logger.info(f"订阅会话 | conn_id: {connection_id}, conv: {conversation_uid}, old: {old_subscription}")
+        logger.info(f"订阅会话 | conn_id: {connection_id}, conv: {conversation_id}, old: {old_subscription}")
 
         return old_subscription
 
@@ -126,18 +125,18 @@ class WebSocketManager:
 
         return old_subscription
 
-    async def _add_subscription(self, connection_id: str, conversation_uid: str) -> None:
+    async def _add_subscription(self, connection_id: str, conversation_id: str) -> None:
         """添加订阅到内存索引"""
-        if conversation_uid not in self._subscriptions:
-            self._subscriptions[conversation_uid] = set()
-        self._subscriptions[conversation_uid].add(connection_id)
+        if conversation_id not in self._subscriptions:
+            self._subscriptions[conversation_id] = set()
+        self._subscriptions[conversation_id].add(connection_id)
 
-    async def _remove_subscription(self, connection_id: str, conversation_uid: str) -> None:
+    async def _remove_subscription(self, connection_id: str, conversation_id: str) -> None:
         """从内存索引移除订阅"""
-        if conversation_uid in self._subscriptions:
-            self._subscriptions[conversation_uid].discard(connection_id)
-            if not self._subscriptions[conversation_uid]:
-                del self._subscriptions[conversation_uid]
+        if conversation_id in self._subscriptions:
+            self._subscriptions[conversation_id].discard(connection_id)
+            if not self._subscriptions[conversation_id]:
+                del self._subscriptions[conversation_id]
 
     async def send(self, connection_id: str, message: dict) -> bool:
         """发送消息到指定连接
@@ -156,13 +155,13 @@ class WebSocketManager:
             logger.warning(f"发送消息失败 | conn_id: {connection_id}, error: {e}")
             return False
 
-    async def broadcast_to_conversation(self, conversation_uid: str, message: dict) -> int:
+    async def broadcast_to_conversation(self, conversation_id: str, message: dict) -> int:
         """广播消息到会话的所有订阅者
         
         Returns:
             成功发送的连接数
         """
-        conn_ids = self._subscriptions.get(conversation_uid, set())
+        conn_ids = self._subscriptions.get(conversation_id, set())
         if not conn_ids:
             return 0
 
@@ -181,7 +180,7 @@ class WebSocketManager:
 
         return success_count
 
-    async def broadcast_to_user(self, user_id: int, message: dict) -> int:
+    async def broadcast_to_user(self, user_id: str, message: dict) -> int:
         """广播消息到用户的所有连接
         
         Returns:
@@ -203,9 +202,9 @@ class WebSocketManager:
         _, conn = self._connections[connection_id]
         return conn
 
-    def get_conversation_subscribers(self, conversation_uid: str) -> Set[str]:
+    def get_conversation_subscribers(self, conversation_id: str) -> Set[str]:
         """获取会话的订阅者连接ID"""
-        return self._subscriptions.get(conversation_uid, set()).copy()
+        return self._subscriptions.get(conversation_id, set()).copy()
 
     async def handle_heartbeat(self, connection_id: str) -> None:
         """处理心跳"""
@@ -237,3 +236,7 @@ class WebSocketManager:
     def active_connections_count(self) -> int:
         """活跃连接数"""
         return len(self._connections)
+
+
+# 全局唯一实例
+ws_manager = WebSocketManager()

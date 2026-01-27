@@ -20,10 +20,8 @@
 
 # Domain exports
 from .domain import Connection, ConnectionState
-
 # Application exports
 from .application import WebSocketHandler
-
 # Infrastructure exports
 from .infrastructure import WebSocketManager, WebSocketSubscriber
 
@@ -31,9 +29,7 @@ __all__ = [
     # Domain
     "Connection",
     "ConnectionState",
-    # Application
     "WebSocketHandler",
-    # Infrastructure
     "WebSocketManager",
     "WebSocketSubscriber",
 ]

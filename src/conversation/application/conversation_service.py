@@ -4,11 +4,10 @@ from __future__ import annotations
 from typing import Sequence
 
 from src._infrastructure.database import async_session
+from src.conversation.infrastructure.persistence import ConversationRepo, MessageRepo
 from src.conversation.infrastructure.persistence.models import Conversation, Message
 from src._shared.domain import ChatMessage, ToolCall
 from src._shared.utils.logger import get_logger
-
-from src.conversation.infrastructure import ConversationRepo, MessageRepo
 
 logger = get_logger(__name__)
 
@@ -28,25 +27,25 @@ class ConversationService:
             repo = ConversationRepo(db)
             conversation = Conversation(title=title)
             conversation = await repo.create(conversation)
-            logger.info(f"[ConversationService] 创建新会话: {conversation.conversation_uid}")
+            logger.info(f"[ConversationService] 创建新会话: {conversation.conversation_id}")
             return conversation
 
-    async def get_or_create(self, conversation_uid: str) -> Conversation:
-        """根据 conversation_uid 获取或创建会话"""
+    async def get_or_create(self, conversation_id: str) -> Conversation:
+        """根据 conversation_id 获取或创建会话"""
         async with async_session() as db:
             repo = ConversationRepo(db)
-            conversation = await repo.get_by_uid(conversation_uid)
+            conversation = await repo.get_by_id(conversation_id)
 
             if conversation is None:
-                logger.info(f"[ConversationService] 创建新会话: {conversation_uid}")
-                conversation = Conversation(conversation_uid=conversation_uid)
+                logger.info(f"[ConversationService] 创建新会话: {conversation_id}")
+                conversation = Conversation(conversation_id=conversation_id)
                 conversation = await repo.create(conversation)
 
             return conversation
 
     async def add_message(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             role: str,
             content: str,
             extra: dict | None = None,
@@ -57,12 +56,12 @@ class ConversationService:
             conv_repo = ConversationRepo(db)
             msg_repo = MessageRepo(db)
 
-            conversation = await conv_repo.get_by_uid(conversation_uid)
+            conversation = await conv_repo.get_by_id(conversation_id)
             if not conversation:
-                raise ValueError(f"会话不存在: {conversation_uid}")
+                raise ValueError(f"会话不存在: {conversation_id}")
 
             message = Message(
-                conversation_id=conversation.id,
+                conversation_id=conversation.conversation_id,
                 role=role,
                 content=content,
                 raw_content=raw_content,
@@ -72,7 +71,7 @@ class ConversationService:
 
     async def add_chat_message(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             message: ChatMessage,
             extra: dict | None = None,
             raw_content: str | None = None,
@@ -89,7 +88,7 @@ class ConversationService:
             final_extra["tool_call_id"] = message.tool_call_id
 
         return await self.add_message(
-            conversation_uid,
+            conversation_id,
             message.role,
             message.content,
             final_extra if final_extra else None,
@@ -98,7 +97,7 @@ class ConversationService:
 
     async def add_chat_messages_batch(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             messages: list[ChatMessage],
     ) -> list[Message]:
         """批量保存 ChatMessage 到数据库，确保按顺序写入"""
@@ -109,9 +108,9 @@ class ConversationService:
             conv_repo = ConversationRepo(db)
             msg_repo = MessageRepo(db)
 
-            conversation = await conv_repo.get_by_uid(conversation_uid)
+            conversation = await conv_repo.get_by_id(conversation_id)
             if not conversation:
-                raise ValueError(f"会话不存在: {conversation_uid}")
+                raise ValueError(f"会话不存在: {conversation_id}")
 
             message_objects = []
             for msg in messages:
@@ -127,7 +126,7 @@ class ConversationService:
                     extra = {"tool_call_id": msg.tool_call_id}
 
                 message_obj = Message(
-                    conversation_id=conversation.id,
+                    conversation_id=conversation.conversation_id,
                     role=msg.role,
                     content=msg.content,
                     extra=extra,
@@ -135,18 +134,18 @@ class ConversationService:
                 message_objects.append(message_obj)
 
             result = await msg_repo.create_batch(message_objects)
-            logger.info(f"批量保存消息 | conversation_uid: {conversation_uid}, count: {len(result)}")
+            logger.info(f"批量保存消息 | conversation_id: {conversation_id}, count: {len(result)}")
             return result
 
     async def load_history(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             for_agent: bool = False,
     ) -> list[ChatMessage]:
         """从数据库加载历史消息为 ChatMessage 列表
         
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             for_agent: 是否用于 Agent 上下文构建
                 - False: 加载所有消息（用于 API 展示）
                 - True: 只加载未压缩的消息（用于 Agent，避免重复压缩）
@@ -155,13 +154,13 @@ class ConversationService:
             conv_repo = ConversationRepo(db)
             msg_repo = MessageRepo(db)
 
-            conversation = await conv_repo.get_by_uid(conversation_uid)
+            conversation = await conv_repo.get_by_id(conversation_id)
             if not conversation:
                 return []
 
             # for_agent=True 时只加载未压缩的消息，避免重复处理已压缩内容
             rows: Sequence[Message] = await msg_repo.list_by_conversation(
-                conversation.id,
+                conversation.conversation_id,
                 include_compressed=not for_agent,
             )
 
@@ -179,11 +178,10 @@ class ConversationService:
                         )
                         # 将之前的 assistant 消息改为无 tool_calls
                         old_msg = history[pending_assistant_idx]
-                        history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None)
+                        history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None, db_id=old_msg.db_id)
                     pending_tool_call_ids.clear()
                     pending_assistant_idx = None
-                    msg = ChatMessage.user(row.content)
-                    msg.db_id = row.id
+                    msg = ChatMessage.user(row.content, db_id=row.id)
                     history.append(msg)
 
                 elif row.role == "assistant":
@@ -194,8 +192,7 @@ class ConversationService:
                             f"tool_call_ids: {pending_tool_call_ids}"
                         )
                         old_msg = history[pending_assistant_idx]
-                        history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None)
-                        history[pending_assistant_idx].db_id = old_msg.db_id
+                        history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None, db_id=old_msg.db_id)
 
                     pending_tool_call_ids.clear()
                     pending_assistant_idx = None
@@ -213,8 +210,7 @@ class ConversationService:
                             pending_tool_call_ids.add(tc.get("id", ""))
                         pending_assistant_idx = len(history)
 
-                    msg = ChatMessage.assistant(row.content, tool_calls if tool_calls else None)
-                    msg.db_id = row.id
+                    msg = ChatMessage.assistant(row.content, tool_calls if tool_calls else None, db_id=row.id)
                     history.append(msg)
 
                 elif row.role == "tool":
@@ -228,13 +224,11 @@ class ConversationService:
                     pending_tool_call_ids.discard(tool_call_id)
                     if not pending_tool_call_ids:
                         pending_assistant_idx = None
-                    msg = ChatMessage.tool(row.content, tool_call_id)
-                    msg.db_id = row.id
+                    msg = ChatMessage.tool(row.content, tool_call_id, db_id=row.id)
                     history.append(msg)
 
                 elif row.role == "system":
-                    msg = ChatMessage.system(row.content)
-                    msg.db_id = row.id
+                    msg = ChatMessage.system(row.content, db_id=row.id)
                     history.append(msg)
 
             # 最终检查：如果还有未完成的 tool_calls
@@ -244,28 +238,28 @@ class ConversationService:
                     f"tool_call_ids: {pending_tool_call_ids}"
                 )
                 old_msg = history[pending_assistant_idx]
-                history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None)
+                history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None, db_id=old_msg.db_id)
 
             return history
 
-    async def load_history_for_api(self, conversation_uid: str) -> list[dict]:
+    async def load_history_for_api(self, conversation_id: str) -> list[dict]:
         """提供给 API 的历史消息数据结构"""
         async with async_session() as db:
             conv_repo = ConversationRepo(db)
             msg_repo = MessageRepo(db)
 
-            conversation = await conv_repo.get_by_uid(conversation_uid)
+            conversation = await conv_repo.get_by_id(conversation_id)
             if conversation is None:
                 return []
 
-            rows: Sequence[Message] = await msg_repo.list_by_conversation(conversation.id)
+            rows: Sequence[Message] = await msg_repo.list_by_conversation(conversation.conversation_id)
             return [{"role": row.role, "content": row.content} for row in rows]
 
-    async def get_by_uid(self, conversation_uid: str) -> Conversation | None:
-        """根据 conversation_uid 获取会话（不创建）"""
+    async def get_by_id(self, conversation_id: str) -> Conversation | None:
+        """根据 conversation_id 获取会话（不创建）"""
         async with async_session() as db:
             repo = ConversationRepo(db)
-            return await repo.get_by_uid(conversation_uid)
+            return await repo.get_by_id(conversation_id)
 
     async def list_conversations(self) -> Sequence[Conversation]:
         """获取所有未删除的会话列表，按创建时间倒序"""
@@ -273,24 +267,24 @@ class ConversationService:
             repo = ConversationRepo(db)
             return await repo.list_all()
 
-    async def delete_conversation(self, conversation_uid: str) -> bool:
+    async def delete_conversation(self, conversation_id: str) -> bool:
         """软删除会话，返回是否成功删除"""
         async with async_session() as db:
             repo = ConversationRepo(db)
-            conversation = await repo.get_by_uid(conversation_uid)
+            conversation = await repo.get_by_id(conversation_id)
             if conversation is None:
                 return False
             await repo.soft_delete(conversation)
-            logger.info(f"[ConversationService] 删除会话: {conversation_uid}")
+            logger.info(f"[ConversationService] 删除会话: {conversation_id}")
             return True
 
-    async def bind_resources(self, conversation_uid: str, resource_ids: list[str]) -> None:
+    async def bind_resources(self, conversation_id: str, resource_ids: list[str]) -> None:
         """绑定资源到会话（追加，不覆盖）"""
         if not resource_ids:
             return
         async with async_session() as db:
             repo = ConversationRepo(db)
-            conversation = await repo.get_by_uid(conversation_uid)
+            conversation = await repo.get_by_id(conversation_id)
             if not conversation:
                 return
 
@@ -299,18 +293,18 @@ class ConversationService:
             conversation.extra = {**conversation.extra, "resource_ids": list(existing)}
             await db.commit()
 
-    async def get_bound_resource_ids(self, conversation_uid: str) -> list[str]:
+    async def get_bound_resource_ids(self, conversation_id: str) -> list[str]:
         """获取会话绑定的资源ID列表"""
         async with async_session() as db:
             repo = ConversationRepo(db)
-            conversation = await repo.get_by_uid(conversation_uid)
+            conversation = await repo.get_by_id(conversation_id)
             if not conversation:
                 return []
             return conversation.extra.get("resource_ids", [])
 
     async def persist_compression(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             summary_content: str,
             compressed_message_ids: list[int],
     ) -> Message | None:
@@ -325,7 +319,7 @@ class ConversationService:
         - 加载摘要消息和未压缩的最近消息
         
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             summary_content: 压缩生成的摘要内容
             compressed_message_ids: 被压缩的原始消息ID列表
             
@@ -339,29 +333,33 @@ class ConversationService:
             conv_repo = ConversationRepo(db)
             msg_repo = MessageRepo(db)
 
-            conversation = await conv_repo.get_by_uid(conversation_uid)
+            conversation = await conv_repo.get_by_id(conversation_id)
             if not conversation:
-                logger.warning(f"持久化压缩失败：会话不存在 | conversation_uid: {conversation_uid}")
+                logger.warning(f"持久化压缩失败：会话不存在 | conversation_id: {conversation_id}")
                 return None
 
             # 1. 标记原消息为已压缩
             await msg_repo.mark_compressed(compressed_message_ids)
             logger.info(
-                f"标记消息为已压缩 | conversation_uid: {conversation_uid}, "
+                f"标记消息为已压缩 | conversation_id: {conversation_id}, "
                 f"count: {len(compressed_message_ids)}"
             )
 
             # 2. 创建摘要消息
             summary_msg = Message(
-                conversation_id=conversation.id,
+                conversation_id=conversation.conversation_id,
                 role="system",
                 content=summary_content,
                 extra={"type": "summary", "compressed_ids": compressed_message_ids},
             )
             summary_msg = await msg_repo.create(summary_msg)
             logger.info(
-                f"创建摘要消息 | conversation_uid: {conversation_uid}, "
+                f"创建摘要消息 | conversation_id: {conversation_id}, "
                 f"message_id: {summary_msg.id}"
             )
 
             return summary_msg
+
+
+# 全局实例
+convo_service = ConversationService()

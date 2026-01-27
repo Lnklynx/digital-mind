@@ -70,7 +70,7 @@ class AgentExecutor:
             # 1. 调用LLM
             response = await self._call_llm(
                 task_id=task.task_id,
-                conversation_uid=task.conversation_uid,
+                conversation_id=task.conversation_id,
                 messages=list(state.messages),
                 iteration=state.iteration + 1,
                 services=services,
@@ -83,7 +83,7 @@ class AgentExecutor:
             # 3. 持久化assistant消息
             if callbacks:
                 assistant_msg = state.messages[-1]  # 最后一条是assistant消息
-                await callbacks.on_message_persist(task.conversation_uid, assistant_msg)
+                await callbacks.on_message_persist(task.conversation_id, assistant_msg)
 
             # 4. 发送事件
             if callbacks:
@@ -96,7 +96,7 @@ class AgentExecutor:
             # 6. 执行工具
             tool_messages, pending = await self._execute_tools(
                 task_id=task.task_id,
-                conversation_uid=task.conversation_uid,
+                conversation_id=task.conversation_id,
                 tool_calls=response.tool_calls,
                 services=services,
                 callbacks=callbacks,
@@ -129,7 +129,7 @@ class AgentExecutor:
         # 构建结果
         result = AgentResult(
             task_id=task.task_id,
-            conversation_uid=task.conversation_uid,
+            conversation_id=task.conversation_id,
             messages=list(state.messages),
             needs_user_input=state.needs_user_input,
             pending_input=state.pending_input,
@@ -149,7 +149,7 @@ class AgentExecutor:
     async def _call_llm(
             self,
             task_id: str,
-            conversation_uid: str,
+            conversation_id: str,
             messages: list[ChatMessage],
             iteration: int,
             services: "ExecutionServices",
@@ -159,7 +159,7 @@ class AgentExecutor:
 
         Args:
             task_id: 任务ID
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             messages: 消息列表
             iteration: 当前迭代次数
             services: 执行服务
@@ -173,7 +173,7 @@ class AgentExecutor:
             await callbacks.on_llm_start(task_id)
 
         logger.info(
-            f"LLM调用 | conversation: {conversation_uid}, "
+            f"LLM调用 | conversation: {conversation_id}, "
             f"iteration: {iteration}/{self._config.max_iterations}"
         )
 
@@ -200,7 +200,7 @@ class AgentExecutor:
         # 记录token消耗
         if response.usage and callbacks:
             await callbacks.on_usage_record(
-                conversation_uid=conversation_uid,
+                conversation_id=conversation_id,
                 model=self._config.llm_config.model,
                 usage=response.usage,
                 task_id=task_id,
@@ -217,7 +217,7 @@ class AgentExecutor:
     async def _execute_tools(
             self,
             task_id: str,
-            conversation_uid: str,
+            conversation_id: str,
             tool_calls: list,
             services: "ExecutionServices",
             callbacks: "ExecutionCallbacks | None" = None,
@@ -226,7 +226,7 @@ class AgentExecutor:
 
         Args:
             task_id: 任务ID
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
             tool_calls: 工具调用列表
             services: 执行服务
             callbacks: 回调接口
@@ -261,7 +261,7 @@ class AgentExecutor:
                 # 构建工具执行上下文
                 ctx = ToolExecutionContext(
                     task_id=task_id,
-                    conversation_uid=conversation_uid,
+                    conversation_id=conversation_id,
                     tool_call_id=tool_call_id,
                 )
 
@@ -273,6 +273,7 @@ class AgentExecutor:
                     pending = ToolPendingUserInput(
                         tool_call_id=result.pending_user_input.tool_call_id,
                         question=result.pending_user_input.question,
+                        tool_name=tool_name,
                         timeout=result.pending_user_input.timeout,
                     )
 
@@ -284,7 +285,7 @@ class AgentExecutor:
                         and services.context_service
                 ):
                     ref = await services.context_service.store_tool_result(
-                        conversation_uid, tool_call_id, output, source_tool=tool_name
+                        conversation_id, tool_call_id, output, source_tool=tool_name
                     )
                     output = ref.summary
                     logger.info(
@@ -307,7 +308,7 @@ class AgentExecutor:
 
             # 持久化
             if callbacks:
-                await callbacks.on_message_persist(conversation_uid, tool_msg)
+                await callbacks.on_message_persist(conversation_id, tool_msg)
 
             return tool_msg, pending
 

@@ -36,12 +36,12 @@ class ErrorCode(str, Enum):
 # ========== 消息结构定义 ==========
 class SubscribePayload(typing.TypedDict):
     """subscribe消息的payload"""
-    conversation_uid: str
+    conversation_id: str
 
 
 class ChatSendPayload(typing.TypedDict, total=False):
     """chat.send消息的payload"""
-    conversation_uid: str
+    conversation_id: str
     message: str
     scope: typing.Optional[dict]
     resource_ids: typing.Optional[list[str]]
@@ -50,7 +50,7 @@ class ChatSendPayload(typing.TypedDict, total=False):
 
 class ChatResumePayload(typing.TypedDict):
     """chat.resume消息的payload"""
-    conversation_uid: str
+    conversation_id: str
     message: str
 
 
@@ -73,12 +73,12 @@ def build_connected_message(connection_id: str) -> dict:
     }
 
 
-def build_subscribed_message(conversation_uid: str) -> dict:
+def build_subscribed_message(conversation_id: str) -> dict:
     """构建subscribed消息"""
     return {
         "type": ServerMessageType.SUBSCRIBED.value,
         "payload": {
-            "conversation_uid": conversation_uid
+            "conversation_id": conversation_id
         }
     }
 

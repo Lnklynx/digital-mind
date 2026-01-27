@@ -16,13 +16,13 @@ BUILTIN_TOOL_NAMES = {"ask_user", "kb_search", "save_to_knowledge_base", "web_se
 class ToolService:
     """自定义工具服务"""
 
-    async def get_tool_by_uid(self, tool_uid: str) -> Optional[AgentTool]:
+    async def get_tool_by_id(self, tool_id: str) -> Optional[AgentTool]:
         async with async_session() as db:
-            stmt = select(AgentTool).where(AgentTool.tool_uid == tool_uid, AgentTool.is_deleted == False)
+            stmt = select(AgentTool).where(AgentTool.tool_id == tool_id, AgentTool.is_deleted == False)
             result = await db.execute(stmt)
             return result.scalar_one_or_none()
 
-    async def get_tool_by_name(self, user_id: int, name: str) -> Optional[AgentTool]:
+    async def get_tool_by_name(self, user_id: str, name: str) -> Optional[AgentTool]:
         async with async_session() as db:
             stmt = select(AgentTool).where(
                 AgentTool.user_id == user_id,
@@ -32,7 +32,7 @@ class ToolService:
             result = await db.execute(stmt)
             return result.scalar_one_or_none()
 
-    async def list_enabled_tools(self, user_id: int) -> List[AgentTool]:
+    async def list_enabled_tools(self, user_id: str) -> List[AgentTool]:
         async with async_session() as db:
             stmt = select(AgentTool).where(
                 AgentTool.user_id == user_id,
@@ -42,7 +42,7 @@ class ToolService:
             result = await db.execute(stmt)
             return list(result.scalars().all())
 
-    async def list_all_tools(self, user_id: int) -> List[AgentTool]:
+    async def list_all_tools(self, user_id: str) -> List[AgentTool]:
         async with async_session() as db:
             stmt = select(AgentTool).where(
                 AgentTool.user_id == user_id,
@@ -53,7 +53,7 @@ class ToolService:
 
     async def create_tool(
             self,
-            user_id: int,
+            user_id: str,
             name: str,
             display_name: str,
             description: str,
@@ -102,7 +102,7 @@ class ToolService:
 
     async def update_tool(
             self,
-            tool_uid: str,
+            tool_id: str,
             display_name: Optional[str] = None,
             description: Optional[str] = None,
             input_schema: Optional[dict] = None,
@@ -113,7 +113,7 @@ class ToolService:
             is_enabled: Optional[bool] = None,
     ) -> Optional[AgentTool]:
         async with async_session() as db:
-            stmt = select(AgentTool).where(AgentTool.tool_uid == tool_uid, AgentTool.is_deleted == False)
+            stmt = select(AgentTool).where(AgentTool.tool_id == tool_id, AgentTool.is_deleted == False)
             result = await db.execute(stmt)
             tool = result.scalar_one_or_none()
             if not tool:
@@ -142,9 +142,9 @@ class ToolService:
             logger.info(f"更新工具: {tool.name}")
             return tool
 
-    async def delete_tool(self, tool_uid: str) -> bool:
+    async def delete_tool(self, tool_id: str) -> bool:
         async with async_session() as db:
-            stmt = select(AgentTool).where(AgentTool.tool_uid == tool_uid, AgentTool.is_deleted == False)
+            stmt = select(AgentTool).where(AgentTool.tool_id == tool_id, AgentTool.is_deleted == False)
             result = await db.execute(stmt)
             tool = result.scalar_one_or_none()
             if not tool:
@@ -156,9 +156,9 @@ class ToolService:
             logger.info(f"删除工具: {tool.name}")
             return True
 
-    async def toggle_tool_enabled(self, tool_uid: str) -> Optional[AgentTool]:
+    async def toggle_tool_enabled(self, tool_id: str) -> Optional[AgentTool]:
         async with async_session() as db:
-            stmt = select(AgentTool).where(AgentTool.tool_uid == tool_uid, AgentTool.is_deleted == False)
+            stmt = select(AgentTool).where(AgentTool.tool_id == tool_id, AgentTool.is_deleted == False)
             result = await db.execute(stmt)
             tool = result.scalar_one_or_none()
             if not tool:
@@ -170,3 +170,7 @@ class ToolService:
             await db.refresh(tool)
             logger.info(f"切换工具状态: {tool.name} -> {'启用' if tool.is_enabled else '禁用'}")
             return tool
+
+
+# 全局唯一实例
+tool_service = ToolService()

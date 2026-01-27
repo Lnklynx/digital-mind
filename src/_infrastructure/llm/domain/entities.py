@@ -25,9 +25,9 @@ class ModelCategory(str, Enum):
 class LLMConfig(SQLModelBase, table=True):
     """LLM 模型配置"""
 
-    __tablename__ = "cfg_llm"
+    __tablename__ = "llm_config"
 
-    config_uid: str = Field(default_factory=lambda: uuid4().hex, unique=True, index=True)
+    config_id: str = Field(default_factory=lambda: uuid4().hex, unique=True, index=True)
 
     name: str = Field(unique=True, index=True, description="配置名称，调用时使用")
     provider: str = Field(index=True, description="平台/供应商：openai, qwen, ollama等")

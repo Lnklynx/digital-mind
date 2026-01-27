@@ -9,12 +9,12 @@ class OSSStorage(ObjectStorage):
     """阿里云 OSS 对象存储"""
 
     def __init__(
-        self,
-        access_key_id: str,
-        access_key_secret: str,
-        bucket: str,
-        endpoint: str,
-        region: str = "cn-hangzhou",
+            self,
+            access_key_id: str,
+            access_key_secret: str,
+            bucket: str,
+            endpoint: str,
+            region: str = "cn-hangzhou",
     ):
         auth = oss2.Auth(access_key_id, access_key_secret)
         self.bucket_obj = oss2.Bucket(auth, endpoint, bucket)
@@ -23,7 +23,7 @@ class OSSStorage(ObjectStorage):
         self.region = region
 
     def put_object(
-        self, key: str, data: bytes, content_type: str = "application/octet-stream"
+            self, key: str, data: bytes, content_type: str = "application/octet-stream"
     ) -> None:
         """直接上传文件数据"""
         self.bucket_obj.put_object(key, data)
@@ -52,3 +52,26 @@ class OSSStorage(ObjectStorage):
     def delete(self, key: str) -> None:
         """删除文件"""
         self.bucket_obj.delete_object(key)
+
+
+# ========== 模块级单例 ==========
+
+_oss_storage: OSSStorage | None = None
+
+
+def get_oss_storage() -> OSSStorage | None:
+    """获取 OSS 存储客户端（模块级单例）"""
+    global _oss_storage
+    if _oss_storage is None:
+        from src._infrastructure.config import get_settings
+        settings = get_settings()
+        if not settings.oss_access_key_id or not settings.oss_bucket:
+            return None
+        _oss_storage = OSSStorage(
+            access_key_id=settings.oss_access_key_id,
+            access_key_secret=settings.oss_access_key_secret,
+            bucket=settings.oss_bucket,
+            endpoint=settings.oss_endpoint,
+            region=settings.oss_region,
+        )
+    return _oss_storage

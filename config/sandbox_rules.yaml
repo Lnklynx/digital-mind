@@ -34,7 +34,7 @@ command_whitelist:
     description: "Python module execution"
 
   # Rust/Cargo
-  - pattern: '^cargo\s+(build|test|run|check|fmt|clippy|doc)'
+  - pattern: '^cargo\s+(build|test|run|check|fmt|clippy|docs)'
     description: "Rust cargo operations"
 
   # Build tools

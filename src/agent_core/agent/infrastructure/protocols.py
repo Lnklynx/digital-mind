@@ -62,7 +62,7 @@ class ExecutionCallbacks(Protocol):
 
     async def on_message_persist(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             message: "ChatMessage"
     ) -> None:
         """消息持久化"""
@@ -70,7 +70,7 @@ class ExecutionCallbacks(Protocol):
 
     async def on_usage_record(
             self,
-            conversation_uid: str,
+            conversation_id: str,
             model: str,
             usage: dict,
             task_id: str,

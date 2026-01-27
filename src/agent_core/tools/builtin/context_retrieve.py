@@ -84,7 +84,7 @@ Use this tool to get full content when summaries are insufficient for the task.
         if not action:
             return ToolResult(output="错误: 缺少必需参数 'action'")
 
-        uid = ctx.conversation_uid
+        uid = ctx.conversation_id
         ref_id = kwargs.get("ref_id")
 
         try:

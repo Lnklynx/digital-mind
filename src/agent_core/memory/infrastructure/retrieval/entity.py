@@ -29,7 +29,7 @@ class EntityRetriever(BaseRetriever):
     async def search(
             self,
             query: str,
-            user_id: int | None = None,
+            user_id: str | None = None,
             top_k: int | None = None,
             **kwargs
     ) -> list[RetrievalResult]:
@@ -52,7 +52,7 @@ class EntityRetriever(BaseRetriever):
             for memory, entity_count in rows:
                 score = entity_count / max_count
                 results.append(RetrievalResult(
-                    memory_uid=memory.memory_uid,
+                    memory_id=memory.memory_id,
                     content=memory.content,
                     memory_type=memory.memory_type,
                     score=score,

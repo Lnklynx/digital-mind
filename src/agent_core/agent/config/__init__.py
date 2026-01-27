@@ -1,9 +1,11 @@
 """Agent 配置模块
 
-提供 Agent 配置的定义、加载和验证功能。
+提供 Agent 配置的定义和验证功能。
+
+注意：配置的持久化访问应使用 AgentConfigRepository 仓储接口，
+而非直接操作数据库。仓储接口定义在 domain 层，实现在 infrastructure 层。
 """
 
-from src.agent_core.agent.config.loader import AgentConfigLoader
 from src.agent_core.agent.config.schema import (
     AgentConfig,
     AgentContextConfig,
@@ -21,6 +23,5 @@ __all__ = [
     "AgentMemoryConfig",
     "AgentFeatureConfig",
     "AgentUIConfig",
-    "AgentConfigLoader",
     "AgentConfigValidator",
 ]

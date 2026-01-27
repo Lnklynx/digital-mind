@@ -55,11 +55,11 @@ class MemoryRepository(ABC):
         pass
 
     @abstractmethod
-    async def find_by_uid(self, memory_uid: str) -> "Memory | None":
+    async def find_by_id(self, memory_id: str) -> "Memory | None":
         """根据业务UID查找记忆
 
         Args:
-            memory_uid: 业务唯一标识
+            memory_id: 业务唯一标识
 
         Returns:
             记忆聚合根，如果不存在则返回None
@@ -69,7 +69,7 @@ class MemoryRepository(ABC):
     @abstractmethod
     async def find_by_user(
         self,
-        user_id: int,
+        user_id: str,
         limit: int = 100,
         offset: int = 0,
         include_superseded: bool = False,
@@ -91,7 +91,7 @@ class MemoryRepository(ABC):
     async def find_similar(
         self,
         content: str,
-        user_id: int,
+        user_id: str,
         limit: int = 10,
         similarity_threshold: float = 0.7,
     ) -> list["Memory"]:
@@ -111,7 +111,7 @@ class MemoryRepository(ABC):
     @abstractmethod
     async def search(
         self,
-        user_id: int,
+        user_id: str,
         query: str,
         top_k: int = 5,
         memory_types: list[str] | None = None,
@@ -134,11 +134,11 @@ class MemoryRepository(ABC):
         pass
 
     @abstractmethod
-    async def delete(self, memory_uid: str) -> bool:
+    async def delete(self, memory_id: str) -> bool:
         """删除记忆
 
         Args:
-            memory_uid: 记忆UID
+            memory_id: 记忆UID
 
         Returns:
             是否删除成功
@@ -147,7 +147,7 @@ class MemoryRepository(ABC):
 
     @abstractmethod
     async def delete_superseded(
-        self, user_id: int, older_than_days: int = 90
+        self, user_id: str, older_than_days: int = 90
     ) -> int:
         """删除已被替代的旧记忆
 
@@ -161,11 +161,11 @@ class MemoryRepository(ABC):
         pass
 
     @abstractmethod
-    async def update_access(self, memory_uid: str) -> bool:
+    async def update_access(self, memory_id: str) -> bool:
         """更新访问时间和访问计数
 
         Args:
-            memory_uid: 记忆UID
+            memory_id: 记忆UID
 
         Returns:
             是否更新成功
@@ -174,7 +174,7 @@ class MemoryRepository(ABC):
 
     @abstractmethod
     async def degrade_old_memories(
-        self, user_id: int, days_threshold: int = 30
+        self, user_id: str, days_threshold: int = 30
     ) -> int:
         """降低长时间未访问的记忆的置信度
 
@@ -196,7 +196,7 @@ class MemoryQueryService(ABC):
     """
 
     @abstractmethod
-    async def get_memory_statistics(self, user_id: int) -> dict:
+    async def get_memory_statistics(self, user_id: str) -> dict:
         """获取用户的记忆统计信息
 
         Args:
@@ -217,7 +217,7 @@ class MemoryQueryService(ABC):
 
     @abstractmethod
     async def get_trending_entities(
-        self, user_id: int, days: int = 30, limit: int = 10
+        self, user_id: str, days: int = 30, limit: int = 10
     ) -> list[dict]:
         """获取热门实体
 
@@ -230,7 +230,7 @@ class MemoryQueryService(ABC):
             实体列表
             [
                 {
-                    "entity_uid": str,
+                    "entity_id": str,
                     "entity_type": str,
                     "entity_value": str,
                     "mention_count": int

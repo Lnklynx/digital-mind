@@ -31,11 +31,11 @@ class UsageRepository(ABC):
         pass
 
     @abstractmethod
-    async def get_session_total(self, conversation_uid: str) -> int:
+    async def get_session_total(self, conversation_id: str) -> int:
         """获取会话累计token用量
 
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
 
         Returns:
             总token数
@@ -113,12 +113,12 @@ class UsageRepository(ABC):
     @abstractmethod
     async def get_conversation_usage_detail(
         self,
-        conversation_uid: str,
+        conversation_id: str,
     ) -> list[dict]:
         """获取会话内每次调用详情
 
         Args:
-            conversation_uid: 会话UID
+            conversation_id: 会话UID
 
         Returns:
             调用详情列表

@@ -19,13 +19,13 @@ from src._infrastructure.database.base import SQLModelBase
 class Conversation(SQLModelBase, table=True):
     """会话"""
 
-    __tablename__ = "sys_conversation"
+    __tablename__ = "apex_conversation"
 
-    conversation_uid: str = Field(
+    conversation_id: str = Field(
         default_factory=lambda: uuid4().hex, index=True, unique=True
     )
     title: Optional[str] = None
-    user_id: Optional[int] = Field(default=None, index=True)
+    user_id: Optional[str] = Field(default=None, index=True)
     extra: Dict[str, Any] = Field(
         default={},
         sa_column=Column(JSONB, nullable=False),
@@ -36,11 +36,12 @@ class Conversation(SQLModelBase, table=True):
 class Task(SQLModelBase, table=True):
     """任务执行记录"""
 
-    __tablename__ = "sys_task"
+    __tablename__ = "apex_task"
 
-    task_uid: str = Field(default_factory=lambda: uuid4().hex, index=True, unique=True)
-    task_id: str = Field(index=True, description="任务ID（与内存中的task_id一致）")
-    conversation_uid: str = Field(index=True, description="会话UID")
+    task_id: str = Field(
+        index=True, unique=True, max_length=32, description="任务唯一标识 (UUID hex)"
+    )
+    conversation_id: str = Field(index=True, description="会话ID")
     status: str = Field(
         index=True,
         max_length=20,
@@ -70,12 +71,12 @@ class Message(SQLModelBase, table=True):
     - 其他: 普通消息
     """
 
-    __tablename__ = "sys_message"
+    __tablename__ = "apex_message"
 
-    message_uid: str = Field(
+    message_id: str = Field(
         default_factory=lambda: uuid4().hex, index=True, unique=True
     )
-    conversation_id: int = Field(index=True)
+    conversation_id: str = Field(index=True)
     role: str = Field(max_length=20)  # user / assistant / system / tool
     content: str
     raw_content: Optional[str] = Field(

@@ -28,10 +28,10 @@ class ToolAuthType(str, Enum):
 
 class AgentTool(SQLModelBase, table=True):
     """用户自定义工具（支持 HTTP/MCP 等类型）"""
-    __tablename__ = "cfg_agent_tool"
+    __tablename__ = "apex_tool"
 
-    tool_uid: str = Field(default_factory=lambda: uuid4().hex, unique=True, index=True)
-    user_id: int = Field(index=True, description="所属用户ID")
+    tool_id: str = Field(default_factory=lambda: uuid4().hex, unique=True, index=True)
+    user_id: str = Field(index=True, description="所属用户ID")
     name: str = Field(index=True, description="工具标识符（用户内唯一）")
     display_name: str = Field(description="显示名称")
     description: str = Field(description="工具描述，用于 LLM 判断是否调用")

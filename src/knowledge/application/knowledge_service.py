@@ -5,7 +5,7 @@ from typing import Dict, Any, List, Optional, Tuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..domain.types import EngineConfig, KBEngineContext
-from ..infrastructure.engine.pipeline import IngestionPipeline
+from ..infrastructure.engine.pipeline import IngestionPipeline, ingestion_pipeline
 from ..infrastructure.persistence import KnowledgeBaseRepo, DocumentRepo
 from ..infrastructure.persistence.models import KnowledgeBase, KnowledgeBaseType, Document, DocumentChunk
 from src._shared.utils.logger import get_logger
@@ -20,21 +20,24 @@ SYSTEM_KB_DESCRIPTION = "个人知识库"
 class KnowledgeBaseService:
     def __init__(
             self,
-            kb_repo: KnowledgeBaseRepo,
-            doc_repo: DocumentRepo,
-            pipeline: Optional[IngestionPipeline] = None,
+            kb_repo: KnowledgeBaseRepo | None = None,
+            doc_repo: DocumentRepo | None = None,
+            pipeline: IngestionPipeline | None = None,
     ):
-        self.kb_repo = kb_repo
-        self.doc_repo = doc_repo
-        self.pipeline = pipeline
+        from ..infrastructure.persistence import kb_repo as global_kb_repo, doc_repo as global_doc_repo
+        from ..infrastructure.engine.pipeline import ingestion_pipeline
+        
+        self.kb_repo = kb_repo or global_kb_repo
+        self.doc_repo = doc_repo or global_doc_repo
+        self.pipeline = pipeline or ingestion_pipeline
 
     async def create_knowledge_base(
             self,
             name: str,
             description: Optional[str] = None,
-            kb_type: KnowledgeBaseType = KnowledgeBaseType.GENERAL,
+            kb_type: KnowledgeBaseType = KnowledgeBaseType.TEXT,
             engine_config: Optional[Dict[str, Any]] = None,
-            user_id: Optional[int] = None,
+            user_id: Optional[str] = None,
     ) -> KnowledgeBase:
         """创建新的知识库（禁止用户创建 SYSTEM 类型）"""
         if kb_type == KnowledgeBaseType.SYSTEM:
@@ -51,21 +54,21 @@ class KnowledgeBaseService:
             extra={},
         )
         kb = await self.kb_repo.create(kb)
-        logger.info(f"Created knowledge base: {kb.name} ({kb.kb_uid})")
+        logger.info(f"Created knowledge base: {kb.name} ({kb.kb_id})")
         return kb
 
-    async def get_knowledge_base(self, kb_uid: str) -> Optional[KnowledgeBase]:
+    async def get_knowledge_base(self, kb_id: str) -> Optional[KnowledgeBase]:
         """获取知识库详情"""
-        return await self.kb_repo.get_by_uid(kb_uid)
+        return await self.kb_repo.get_by_id(kb_id)
 
     async def list_knowledge_bases(
-            self, user_id: Optional[int] = None, limit: int = 100, offset: int = 0
+            self, user_id: Optional[str] = None, limit: int = 100, offset: int = 0
     ) -> List[KnowledgeBase]:
         """列出知识库"""
         return await self.kb_repo.list_all(user_id=user_id, limit=limit, offset=offset)
 
     async def get_or_create_system_kb(
-            self, user_id: int, name: str = SYSTEM_KB_NAME, description: str = SYSTEM_KB_DESCRIPTION
+            self, user_id: str, name: str = SYSTEM_KB_NAME, description: str = SYSTEM_KB_DESCRIPTION
     ) -> KnowledgeBase:
         """获取或创建用户的系统知识库"""
         kb = await self.kb_repo.get_by_type_user_and_name(KnowledgeBaseType.SYSTEM, user_id, name)
@@ -81,14 +84,14 @@ class KnowledgeBaseService:
             extra={},
         )
         kb = await self.kb_repo.create(kb)
-        logger.info(f"Created system knowledge base '{name}' for user {user_id}: {kb.kb_uid}")
+        logger.info(f"Created system knowledge base '{name}' for user {user_id}: {kb.kb_id}")
         return kb
 
     async def update_knowledge_base(
-            self, kb_uid: str, data: Dict[str, Any]
+            self, kb_id: str, data: Dict[str, Any]
     ) -> Optional[KnowledgeBase]:
         """更新知识库信息"""
-        kb = await self.kb_repo.get_by_uid(kb_uid)
+        kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             return None
 
@@ -98,14 +101,14 @@ class KnowledgeBaseService:
 
         return await self.kb_repo.update(kb)
 
-    async def delete_knowledge_base(self, kb_uid: str) -> bool:
+    async def delete_knowledge_base(self, kb_id: str) -> bool:
         """删除知识库"""
-        kb = await self.kb_repo.get_by_uid(kb_uid)
+        kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             return False
 
         # 解除关联文档
-        docs = await self.doc_repo.list_by_kb(kb.id)
+        docs = await self.doc_repo.list_by_kb(kb.kb_id)
         for doc in docs:
             doc.kb_id = None
             await self.doc_repo.update(doc)
@@ -113,16 +116,16 @@ class KnowledgeBaseService:
         await self.kb_repo.delete(kb)
         return True
 
-    async def get_kb_documents(self, kb_uid: str) -> List[Document]:
+    async def get_kb_documents(self, kb_id: str) -> List[Document]:
         """获取知识库下的所有文档"""
-        kb = await self.kb_repo.get_by_uid(kb_uid)
+        kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             return []
-        return await self.doc_repo.list_by_kb(kb.id)
+        return await self.doc_repo.list_by_kb(kb.kb_id)
 
     async def process_and_add_document(
             self,
-            kb_uid: str,
+            kb_id: str,
             name: str,
             source_type: str,
             content: str,
@@ -132,7 +135,7 @@ class KnowledgeBaseService:
         if not self.pipeline:
             raise RuntimeError("IngestionPipeline not initialized")
 
-        kb = await self.kb_repo.get_by_uid(kb_uid)
+        kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             return None, 0
 
@@ -142,7 +145,7 @@ class KnowledgeBaseService:
             source_type=source_type,
             source=source,
             content=content,
-            kb_id=kb.id,
+            kb_id=kb.kb_id,
             user_id=kb.user_id,
             extra={},
         )
@@ -151,14 +154,14 @@ class KnowledgeBaseService:
         # 构建引擎上下文并处理
         config = EngineConfig.from_kb(kb)
         ctx = KBEngineContext(
-            config=config, kb_uid=kb.kb_uid, vector_store=self.pipeline.vector_store
+            config=config, kb_id=kb.kb_id, vector_store=self.pipeline.vector_store
         )
 
         try:
             processed_chunks = self.pipeline.run(
                 text=content,
                 ctx=ctx,
-                document_uid=doc.document_uid,
+                document_id=doc.document_id,
                 doc_name=doc.name,
             )
         except Exception as e:
@@ -170,7 +173,7 @@ class KnowledgeBaseService:
             chunk = DocumentChunk(
                 document_id=doc.id,
                 chunk_index=pc.index,
-                chunk_uid=pc.uid,
+                chunk_id=pc.uid,
                 content=pc.content,
                 modality="text",
                 extra=pc.metadata,
@@ -179,11 +182,11 @@ class KnowledgeBaseService:
 
         return doc, len(processed_chunks)
 
-    async def get_document(self, document_uid: str) -> Optional[Document]:
-        """根据 document_uid 获取文档详情"""
-        return await self.doc_repo.get_by_uid(document_uid)
+    async def get_document(self, document_id: str) -> Optional[Document]:
+        """根据 document_id 获取文档详情"""
+        return await self.doc_repo.get_by_id(document_id)
 
-    async def get_document_chunks(self, document_id: int) -> List[DocumentChunk]:
+    async def get_document_chunks(self, document_id: str) -> List[DocumentChunk]:
         """获取文档的所有分块"""
         return await self.doc_repo.get_chunks(document_id)
 
@@ -191,25 +194,33 @@ class KnowledgeBaseService:
         """更新文档"""
         return await self.doc_repo.update(doc)
 
-    async def delete_document(self, document_uid: str) -> bool:
+    async def delete_document(self, document_id: str) -> bool:
         """删除文档（包括向量数据）"""
-        doc = await self.doc_repo.get_by_uid(document_uid)
+        doc = await self.doc_repo.get_by_id(document_id)
         if not doc:
             return False
 
         # 物理删除向量
         if self.pipeline:
-            self.pipeline.cleanup(document_uid)
+            self.pipeline.cleanup(document_id)
 
         # 逻辑删除 Chunks 和 Document
-        await self.doc_repo.soft_delete_chunks(doc.id)
+        await self.doc_repo.soft_delete_chunks(doc.document_id)
         await self.doc_repo.soft_delete(doc)
         return True
 
 
-def create_kb_service(db: AsyncSession, vector_store) -> KnowledgeBaseService:
-    """工厂函数：创建 KnowledgeBaseService 实例"""
+# 全局单例
+kb_service = KnowledgeBaseService()
+
+
+def create_kb_service(db: AsyncSession | None = None, vector_store=None) -> KnowledgeBaseService:
+    """工厂函数：创建 KnowledgeBaseService 实例（保持向后兼容）"""
+    if db is None:
+        return kb_service
+    
+    from ..infrastructure.persistence import KnowledgeBaseRepo, DocumentRepo
     kb_repo = KnowledgeBaseRepo(db)
     doc_repo = DocumentRepo(db)
-    pipeline = IngestionPipeline(vector_store=vector_store)
+    pipeline = IngestionPipeline(vector_store=vector_store) if vector_store else ingestion_pipeline
     return KnowledgeBaseService(kb_repo=kb_repo, doc_repo=doc_repo, pipeline=pipeline)

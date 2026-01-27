@@ -91,7 +91,7 @@ class KBEmbeddingAdapter:
             meta = metadatas[i] if i < len(metadatas) else {}
 
             items.append(MemoryItem(
-                memory_uid=meta.get("memory_uid", ids[i]),
+                memory_id=meta.get("memory_id", ids[i]),
                 content=documents[i] if i < len(documents) else "",
                 memory_type=meta.get("memory_type", "world"),
                 score=score,

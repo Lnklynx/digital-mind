@@ -27,3 +27,7 @@ class SpeechService:
             duration=0.0,
             language=language or "zh",
         )
+
+
+# 全局唯一实例
+speech_service = SpeechService(model="qwen3-asr-flash")

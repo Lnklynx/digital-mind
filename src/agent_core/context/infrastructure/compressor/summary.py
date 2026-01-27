@@ -38,7 +38,7 @@ class SummaryCompressor(HistoryCompressor):
             messages: list[ChatMessage],
             current_query: str = "",
             max_tokens: int = 0,
-            conversation_uid: str | None = None,
+            conversation_id: str | None = None,
             task_id: str | None = None,
     ) -> CompressionResult:
         """压缩历史消息
@@ -103,7 +103,7 @@ class SummaryCompressor(HistoryCompressor):
         summary_content = None
         if old_turns and self._summarizer:
             new_summary = await self._summarizer.summarize_history(
-                old_turns, conversation_uid, task_id
+                old_turns, conversation_id, task_id
             )
             # 合并已有摘要和新摘要
             if existing_summary and existing_summary.content:

@@ -21,7 +21,7 @@ class Task:
 
     Attributes:
         task_id: 任务唯一标识符
-        conversation_uid: 所属会话UID
+        conversation_id: 所属会话UID
         status: 任务状态
         extra: 任务额外信息（JSON）
         created_at: 创建时间
@@ -32,7 +32,7 @@ class Task:
     """
 
     task_id: str
-    conversation_uid: str
+    conversation_id: str
     status: TaskStatus
     extra: TaskExtra
     created_at: datetime = field(default_factory=datetime.now)
@@ -77,7 +77,7 @@ class Task:
         """转换为字典（用于序列化）"""
         return {
             "task_id": self.task_id,
-            "conversation_uid": self.conversation_uid,
+            "conversation_id": self.conversation_id,
             "status": self.status.value,
             "extra": self.extra.to_dict(),
             "created_at": self.created_at.isoformat() if self.created_at else None,
@@ -94,7 +94,7 @@ class Task:
         """从字典创建Task对象"""
         return cls(
             task_id=data["task_id"],
-            conversation_uid=data["conversation_uid"],
+            conversation_id=data["conversation_id"],
             status=TaskStatus(data["status"]),
             extra=TaskExtra.from_dict(data.get("extra", {})),
             created_at=(

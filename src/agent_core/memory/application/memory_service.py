@@ -45,11 +45,11 @@ class MemoryApplicationService:
     """
 
     def __init__(
-        self,
-        embedding_store: "EmbeddingStore",
-        llm_model: str | None = None,
-        enable_reflection: bool = True,
-        retriever_weights: dict[str, float] | None = None
+            self,
+            embedding_store: "EmbeddingStore",
+            llm_model: str | None = None,
+            enable_reflection: bool = True,
+            retriever_weights: dict[str, float] | None = None
     ):
         self._store = embedding_store
         self._llm_model = llm_model
@@ -65,10 +65,10 @@ class MemoryApplicationService:
         }
 
     async def retain(
-        self,
-        messages: list[dict],
-        user_id: int | None = None,
-        conversation_id: int | None = None,
+            self,
+            messages: list[dict],
+            user_id: str | None = None,
+            conversation_id: int | None = None,
     ) -> list[DomainMemory]:
         """从对话中提取并保存记忆（Retain 操作）"""
         # 1. 提取记忆
@@ -80,7 +80,6 @@ class MemoryApplicationService:
         saved = []
         async with async_session() as db:
             repo = MemoryRepositoryImpl(db)
-
             for item in extracted:
                 # 冲突检测
                 if self._enable_reflection:
@@ -90,14 +89,12 @@ class MemoryApplicationService:
                         user_id=user_id,
                         db=db
                     )
-
                     if conflict_result.get("action") == "skip":
                         logger.info(f"[Retain] 跳过重复记忆")
                         continue
-
-                    supersede_uid = conflict_result.get("supersede_uid")
+                    supersede_id = conflict_result.get("supersede_id")
                 else:
-                    supersede_uid = None
+                    supersede_id = None
 
                 # 构建元数据
                 metadata = {
@@ -108,9 +105,9 @@ class MemoryApplicationService:
                 # 转换实体
                 entities = [
                     EntityLink(
-                        entity=e.name,
+                        entity_id="",  # 将由仓储填充
                         entity_type=e.entity_type,
-                        entity_uid=""  # 将由仓储填充
+                        entity_value=e.name,
                     )
                     for e in item.entities
                 ]
@@ -127,11 +124,11 @@ class MemoryApplicationService:
                 )
 
                 # 处理替代关系
-                if supersede_uid:
-                    old_memory = await repo.find_by_uid(supersede_uid)
+                if supersede_id:
+                    old_memory = await repo.find_by_id(supersede_id)
                     if old_memory:
                         memory.version = old_memory.version + 1
-                        memory.metadata["parent_uid"] = supersede_uid
+                        memory.metadata["parent_id"] = supersede_id
                         old_memory.supersede_by(memory)
                         await repo.save(old_memory)
 
@@ -146,11 +143,11 @@ class MemoryApplicationService:
         return saved
 
     async def recall(
-        self,
-        query: str,
-        user_id: int | None = None,
-        top_k: int = 5,
-        use_fusion: bool = True,
+            self,
+            query: str,
+            user_id: str | None = None,
+            top_k: int = 5,
+            use_fusion: bool = True,
     ) -> list[MemoryItem]:
         """检索相关记忆（Recall 操作）"""
         if use_fusion:
@@ -163,7 +160,7 @@ class MemoryApplicationService:
 
         return [
             MemoryItem(
-                memory_uid=r.memory_uid,
+                memory_id=r.memory_id,
                 content=r.content,
                 memory_type=r.memory_type,
                 score=r.score,
@@ -175,10 +172,10 @@ class MemoryApplicationService:
         ]
 
     async def _recall_with_fusion(
-        self,
-        query: str,
-        user_id: int | None,
-        top_k: int,
+            self,
+            query: str,
+            user_id: str | None,
+            top_k: int,
     ) -> list[RetrievalResult]:
         """多路检索融合（并发执行）"""
 
@@ -242,10 +239,10 @@ class MemoryApplicationService:
         return fused
 
     async def _recall_vector_only(
-        self,
-        query: str,
-        user_id: int | None,
-        top_k: int
+            self,
+            query: str,
+            user_id: str | None,
+            top_k: int
     ) -> list[RetrievalResult]:
         """仅向量检索"""
         retriever = VectorRetriever(self._store)
@@ -260,18 +257,18 @@ class MemoryApplicationService:
         if not results:
             return
 
-        memory_uids = [r.memory_uid for r in results]
+        memory_ids = [r.memory_id for r in results]
         async with async_session() as db:
             from src.agent_core.memory.infrastructure.persistence import MemoryRepo
             repo = MemoryRepo(db)
-            await repo.update_access_batch(memory_uids)
+            await repo.update_access_batch(memory_ids)
 
     async def _store_vector(self, memory: DomainMemory) -> bool:
         """异步存储向量"""
         metadata = {
             "namespace": MEMORY_NAMESPACE,
             "memory_type": memory.memory_type,
-            "memory_uid": memory.memory_uid,
+            "memory_id": memory.memory_id,
             "confidence": memory.confidence.value,
             "importance": memory.importance.value,
         }
@@ -280,13 +277,13 @@ class MemoryApplicationService:
 
         try:
             await self._store.store(
-                id=memory.memory_uid,
+                id=memory.memory_id,
                 text=memory.content,
                 metadata=metadata
             )
             return True
         except Exception as e:
-            logger.error(f"[StoreVector] 向量存储失败: {memory.memory_uid}, error: {e}")
+            logger.error(f"[StoreVector] 向量存储失败: {memory.memory_id}, error: {e}")
             return False
 
     async def reflect(self) -> dict:
@@ -298,14 +295,42 @@ class MemoryApplicationService:
             "decayed_count": decayed_count
         }
 
-    async def forget(self, memory_uid: str) -> bool:
+    async def forget(self, memory_id: str) -> bool:
         """删除记忆"""
         async with async_session() as db:
             repo = MemoryRepositoryImpl(db)
-            success = await repo.delete(memory_uid)
+            success = await repo.delete(memory_id)
 
         if success:
-            await self._store.delete(memory_uid)
-            logger.info(f"[Forget] 删除记忆: {memory_uid}")
+            await self._store.delete(memory_id)
+            logger.info(f"[Forget] 删除记忆: {memory_id}")
 
         return success
+
+
+# ========== 模块级单例 ==========
+
+_memory_service: MemoryApplicationService | None = None
+
+
+def get_memory_service() -> MemoryApplicationService:
+    """获取记忆服务（模块级单例）"""
+    global _memory_service
+    if _memory_service is None:
+        from src._infrastructure.config import get_settings
+        from src._infrastructure.embedding.registry import EmbedderRegistry
+        from src._infrastructure.embedding.infrastructure.persistence.vector_store import get_vector_store
+        from src.agent_core.memory.infrastructure.adapters import KBEmbeddingAdapter
+
+        settings = get_settings()
+        MEMORY_COLLECTION = "memory"
+
+        vector_store = get_vector_store(collection_name=MEMORY_COLLECTION)
+        embedder = EmbedderRegistry.get(settings.embedding_model)
+        adapter = KBEmbeddingAdapter(vector_store=vector_store, embedder=embedder)
+
+        _memory_service = MemoryApplicationService(
+            embedding_store=adapter,
+            llm_model=settings.llm_model
+        )
+    return _memory_service

@@ -60,23 +60,20 @@ class MemoryRepositoryImpl(MemoryRepository):
             saved.append(saved_memory)
         return saved
 
-    async def find_by_id(self, memory_id: int) -> DomainMemory | None:
-        """根据ID查找记忆"""
+    async def find_by_id(self, memory_id: str) -> DomainMemory | None:
+        """根据 memory_id 查找记忆"""
         orm_memory = await self._memory_repo.get_by_id(memory_id)
         if not orm_memory:
             return None
         return await self._orm_to_domain(orm_memory)
 
-    async def find_by_uid(self, memory_uid: str) -> DomainMemory | None:
-        """根据UID查找记忆"""
-        orm_memory = await self._memory_repo.get_by_uid(memory_uid)
-        if not orm_memory:
-            return None
-        return await self._orm_to_domain(orm_memory)
+    async def find_by_id(self, memory_id: str) -> DomainMemory | None:
+        """根据 UID 查找记忆（委托 find_by_id）"""
+        return await self.find_by_id(memory_id)
 
     async def find_by_user(
             self,
-            user_id: int,
+            user_id: str | None,
             limit: int = 100,
             offset: int = 0,
             include_superseded: bool = False,
@@ -92,7 +89,7 @@ class MemoryRepositoryImpl(MemoryRepository):
     async def find_similar(
             self,
             content: str,
-            user_id: int,
+            user_id: str | None,
             limit: int = 10,
             similarity_threshold: float = 0.7,
     ) -> list[DomainMemory]:
@@ -107,7 +104,7 @@ class MemoryRepositoryImpl(MemoryRepository):
 
     async def search(
             self,
-            user_id: int,
+            user_id: str | None,
             query: str,
             top_k: int = 5,
             memory_types: list[str] | None = None,
@@ -137,9 +134,9 @@ class MemoryRepositoryImpl(MemoryRepository):
 
         return memories[:top_k]
 
-    async def delete(self, memory_uid: str) -> bool:
+    async def delete(self, memory_id: str) -> bool:
         """删除记忆"""
-        orm_memory = await self._memory_repo.get_by_uid(memory_uid)
+        orm_memory = await self._memory_repo.get_by_id(memory_id)
         if not orm_memory:
             return False
 
@@ -148,7 +145,7 @@ class MemoryRepositoryImpl(MemoryRepository):
         return True
 
     async def delete_superseded(
-            self, user_id: int, older_than_days: int = 90
+            self, user_id: str | None, older_than_days: int = 90
     ) -> int:
         """删除已被替代的旧记忆"""
         # 计算截止日期
@@ -159,11 +156,12 @@ class MemoryRepositoryImpl(MemoryRepository):
         from src.agent_core.memory.infrastructure.persistence.models import Memory as ORMMemory
 
         stmt = select(ORMMemory).where(
-            ORMMemory.user_id == user_id,
             ORMMemory.superseded_by != None,
             ORMMemory.updated_at < cutoff_date,
             ORMMemory.is_deleted == False
         )
+        if user_id is not None:
+            stmt = stmt.where(ORMMemory.user_id == user_id)
         result = await self._db.execute(stmt)
         memories = result.scalars().all()
 
@@ -174,14 +172,14 @@ class MemoryRepositoryImpl(MemoryRepository):
         await self._db.commit()
         return len(memories)
 
-    async def update_access(self, memory_uid: str) -> bool:
+    async def update_access(self, memory_id: str) -> bool:
         """更新访问时间和访问计数"""
-        await self._memory_repo.update_access(memory_uid)
+        await self._memory_repo.update_access(memory_id)
         await self._db.commit()
         return True
 
     async def degrade_old_memories(
-            self, user_id: int, days_threshold: int = 30
+            self, user_id: str | None, days_threshold: int = 30
     ) -> int:
         """降低长时间未访问的记忆的置信度"""
         count = await self._memory_repo.decay_importance(
@@ -199,10 +197,10 @@ class MemoryRepositoryImpl(MemoryRepository):
         conversation_id = domain.metadata.get("conversation_id")
         source_type = domain.metadata.get("source_type", "conversation")
         source_id = domain.metadata.get("source_id")
-        parent_uid = domain.metadata.get("parent_uid")
+        parent_id = domain.metadata.get("parent_id")
 
         return ORMMemory(
-            memory_uid=domain.memory_uid,
+            memory_id=domain.memory_id,
             user_id=domain.user_id,
             conversation_id=conversation_id,
             content=domain.content,
@@ -214,19 +212,19 @@ class MemoryRepositoryImpl(MemoryRepository):
             source_type=source_type,
             source_id=source_id,
             version=domain.version,
-            parent_uid=parent_uid,
+            parent_id=parent_id,
             superseded_by=domain.superseded_by,
         )
 
     async def _orm_to_domain(self, orm: ORMMemory) -> DomainMemory:
         """ORM模型转领域模型"""
         # 加载实体关联
-        entities = await self._link_repo.get_entities_for_memory(orm.memory_uid)
+        entities = await self._link_repo.get_entities_for_memory(orm.memory_id)
         entity_links = [
             EntityLink(
-                entity=e.name,
+                entity_id=e.entity_id,
                 entity_type=e.entity_type,
-                entity_uid=e.entity_uid
+                entity_value=e.name,
             )
             for e in entities
         ]
@@ -236,12 +234,12 @@ class MemoryRepositoryImpl(MemoryRepository):
             "conversation_id": orm.conversation_id,
             "source_type": orm.source_type,
             "source_id": orm.source_id,
-            "parent_uid": orm.parent_uid,
+            "parent_id": orm.parent_id,
         }
 
         return DomainMemory(
             id=str(orm.id),
-            memory_uid=orm.memory_uid,
+            memory_id=orm.memory_id,
             user_id=orm.user_id,
             content=orm.content,
             memory_type=orm.memory_type,
@@ -275,9 +273,7 @@ class MemoryRepositoryImpl(MemoryRepository):
 
             # 创建关联
             await self._link_repo.create_link(
-                memory_uid=orm_memory.memory_uid,
-                entity_uid=entity.entity_uid,
+                memory_id=orm_memory.memory_id,
+                entity_id=entity.entity_id,
                 relation_type="context",
-                memory_id=orm_memory.id,
-                entity_id=entity.id
             )

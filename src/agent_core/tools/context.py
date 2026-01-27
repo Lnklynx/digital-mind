@@ -13,7 +13,7 @@ class ToolExecutionContext:
     工具通过依赖注入获取所需的服务引用。
     """
     task_id: str
-    conversation_uid: str
+    conversation_id: str
     tool_call_id: str = ""
     search_scope: dict = field(default=None)
     metadata: dict = field(default_factory=dict)
@@ -23,6 +23,7 @@ class PendingUserInput(BaseModel):
     """待处理的用户输入请求"""
     tool_call_id: str = Field(..., description="工具调用ID")
     question: str = Field(..., description="需要向用户提出的问题")
+    tool_name: Optional[str] = Field(default=None, description="工具名称")
     timeout: int = Field(default=3600, description="等待超时时间（秒）")
 
 

@@ -1,7 +1,6 @@
 """WebSocket 连接实体"""
 
 from dataclasses import dataclass, field
-from datetime import datetime
 from enum import Enum
 from typing import Optional
 import time
@@ -22,10 +21,10 @@ class Connection:
     一个连接同一时刻只能订阅一个会话。
     """
     connection_id: str
-    user_id: int
+    user_id: str
     device_id: Optional[str] = None
     state: ConnectionState = ConnectionState.CONNECTING
-    subscription: Optional[str] = None  # 当前订阅的conversation_uid
+    subscription: Optional[str] = None  # 当前订阅的conversation_id
     created_at: float = field(default_factory=time.time)
     last_heartbeat: float = field(default_factory=time.time)
     
@@ -39,21 +38,21 @@ class Connection:
         self.state = ConnectionState.DISCONNECTED
         self.subscription = None
     
-    def subscribe(self, conversation_uid: str) -> Optional[str]:
+    def subscribe(self, conversation_id: str) -> Optional[str]:
         """订阅会话
         
         Returns:
-            之前订阅的conversation_uid（如果有），用于取消旧订阅
+            之前订阅的conversation_id（如果有），用于取消旧订阅
         """
         old_subscription = self.subscription
-        self.subscription = conversation_uid
+        self.subscription = conversation_id
         return old_subscription
     
     def unsubscribe(self) -> Optional[str]:
         """取消订阅
         
         Returns:
-            被取消的conversation_uid
+            被取消的conversation_id
         """
         old_subscription = self.subscription
         self.subscription = None
@@ -67,7 +66,7 @@ class Connection:
         """检查心跳是否超时"""
         return time.time() - self.last_heartbeat > timeout_seconds
     
-    def is_subscribed_to(self, conversation_uid: str) -> bool:
+    def is_subscribed_to(self, conversation_id: str) -> bool:
         """检查是否订阅了指定会话"""
-        return self.subscription == conversation_uid
+        return self.subscription == conversation_id
 

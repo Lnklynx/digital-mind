@@ -15,13 +15,13 @@ class DocumentUploadRequest(BaseModel):
 
 class DocumentResponse(BaseModel):
     """文档创建结果"""
-    document_uid: str
+    document_id: str
     name: str
     chunks_count: int
 
 
 class DocumentInfo(BaseModel):
-    document_uid: str
+    document_id: str
     name: str
     source_type: str
     status: str
@@ -62,7 +62,7 @@ class ResourceScope(BaseModel):
 
 class ChatRequest(BaseModel):
     """对话请求模型"""
-    conversation_uid: str = Field(..., description="会话的唯一标识")
+    conversation_id: str = Field(..., description="会话的唯一标识")
     message: str = Field(..., description="用户本次发送的消息")
     agent_id: str | None = Field(default=None, description="Agent 配置 ID")
     scope: ResourceScope = Field(default_factory=ResourceScope)
@@ -72,13 +72,13 @@ class ChatRequest(BaseModel):
 
 class ResumeRequest(BaseModel):
     """恢复任务请求模型"""
-    conversation_uid: str = Field(..., description="会话的唯一标识")
+    conversation_id: str = Field(..., description="会话的唯一标识")
     message: str = Field(..., description="用户提供的输入")
 
 
 class ChatResponse(BaseModel):
     """对话响应"""
-    conversation_uid: str
+    conversation_id: str
     user_message: str
     answer: str
     # 返回具体的参考内容片段
@@ -90,7 +90,7 @@ class ChatResponse(BaseModel):
 class ChatTaskResponse(BaseModel):
     """聊天任务提交响应"""
     task_id: str = Field(..., description="任务ID")
-    conversation_uid: str = Field(..., description="会话ID")
+    conversation_id: str = Field(..., description="会话ID")
     status: str = Field(..., description="任务状态：pending|running|completed|failed")
 
 
@@ -103,7 +103,7 @@ class HistoryEventItem(BaseModel):
 
 class HistoryResponse(BaseModel):
     """对话历史 - 基于事件格式"""
-    conversation_uid: str
+    conversation_id: str
     events: list[HistoryEventItem] = Field(..., description="内容事件列表")
 
 
@@ -114,7 +114,7 @@ class ConversationCreateRequest(BaseModel):
 
 class ConversationResponse(BaseModel):
     """会话响应"""
-    conversation_uid: str
+    conversation_id: str
     title: Optional[str]
     created_at: datetime
     updated_at: datetime
@@ -152,14 +152,14 @@ class VectorQueryData(BaseModel):
 
 class BatchDeleteRequest(BaseModel):
     """批量删除文档请求"""
-    document_uids: list[str] = Field(..., description="要删除的文档 UID 列表", min_length=1)
+    document_ids: list[str] = Field(..., description="要删除的文档 UID 列表", min_length=1)
 
 
 class BatchDeleteResponse(BaseModel):
     """批量删除文档响应"""
     success_count: int = Field(..., description="成功删除的数量")
     failed_count: int = Field(..., description="删除失败的数量")
-    failed_uids: list[str] = Field(default_factory=list, description="删除失败的文档 UID 列表")
+    failed_ids: list[str] = Field(default_factory=list, description="删除失败的文档 UID 列表")
 
 
 # ========== 向量库 CRUD 相关模型 ==========
@@ -238,7 +238,7 @@ class ToolUpdateRequest(BaseModel):
 
 class ToolInfo(BaseModel):
     """工具信息响应"""
-    tool_uid: str
+    tool_id: str
     name: str
     display_name: str
     description: str

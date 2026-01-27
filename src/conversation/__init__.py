@@ -1,61 +1,23 @@
 """Conversation 模块 - 支撑域
 
 职责：会话、消息、任务管理，以及聊天编排
-
-架构：
-- domain/: 领域层（Task 聚合根、TaskDomainService、TaskRepository 接口）
-- application/: 应用层（ConversationService、MessageBuilder、TaskApplicationService、Orchestrator）
-- infrastructure/: 基础设施层（ConversationRepo、MessageRepo、TaskRepositoryImpl）
-
-注：
-- Task 是 Conversation 的一部分，一个会话可以包含多个任务
-- Orchestrator 是聊天编排器，负责编排 Agent 执行
 """
 
-# Domain exports
+# 仅导出核心 Domain 类型
 from .domain import (
-    StateTransitionResult,
-    Task,
-    TaskCreationRequest,
-    TaskDomainService,
-    TaskExtra,
-    TaskRepository,
     TaskStatus,
+    Task,
 )
 
-# Application exports
-from .application import (
-    ChatService,
-    ConversationService,
-    MessageBuilder,
-    Orchestrator,
-    TaskApplicationService,
-)
-
-# Infrastructure exports
-from .infrastructure import (
-    ConversationRepo,
-    MessageRepo,
-    TaskRepositoryImpl,
-)
+# 仅导出核心 Application 实例（单例）
+from .application.conversation_service import convo_service
+from .application.task_service import task_application_service
+from .application.chatorchestrator import chat_orchestrator
 
 __all__ = [
-    # Domain
     "Task",
-    "TaskDomainService",
     "TaskStatus",
-    "StateTransitionResult",
-    "TaskCreationRequest",
-    "TaskExtra",
-    "TaskRepository",
-    # Application
-    "ConversationService",
-    "MessageBuilder",
-    "TaskApplicationService",
-    "Orchestrator",
-    "ChatService",  # 兼容别名
-    # Infrastructure
-    "ConversationRepo",
-    "MessageRepo",
-    "TaskRepositoryImpl",
+    "convo_service",
+    "task_application_service",
+    "chat_orchestrator",
 ]
