@@ -312,6 +312,7 @@ class ChatOrchestrator:
             messages = await self._get_conversation_history(request.conversation_id)
 
             # 4. 历史上下文压缩
+            # ToDo 需要调整，不是每次会话前都进行内容压缩的，只有在上下文达到某一阈值时才开始压缩
             if agent.context:
                 compression_result = await agent.context.compress_context(
                     request.conversation_id, messages, request.message, task_id

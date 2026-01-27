@@ -79,6 +79,9 @@ class Message(SQLModelBase, table=True):
     conversation_id: str = Field(index=True)
     role: str = Field(max_length=20)  # user / assistant / system / tool
     content: str
+    reasoning_content: Optional[str] = Field(
+        default=None, description="深度思考模式的思考过程内容"
+    )
     raw_content: Optional[str] = Field(
         default=None, description="原始内容（tool消息摘要前的完整内容）"
     )

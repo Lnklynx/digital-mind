@@ -99,6 +99,8 @@ class WebSocketHandler:
                 await self._handle_chat_send(connection_id, payload)
             elif msg_type == ClientMessageType.CHAT_RESUME.value:
                 await self._handle_chat_resume(connection_id, payload)
+            elif msg_type == ClientMessageType.CHAT_CANCEL.value:
+                await self._handle_chat_cancel(connection_id, payload)
             else:
                 await self._send_error(
                     connection_id,
@@ -263,6 +265,58 @@ class WebSocketHandler:
                 ErrorCode.INTERNAL_ERROR,
                 f"Failed to resume chat task: {e}",
                 ref_type=ClientMessageType.CHAT_RESUME.value
+            )
+
+    async def _handle_chat_cancel(self, connection_id: str, payload: dict) -> None:
+        """处理取消任务请求"""
+        conversation_id = payload.get("conversation_id")
+        task_id = payload.get("task_id")
+
+        if not conversation_id or not task_id:
+            await self._send_error(
+                connection_id,
+                ErrorCode.INVALID_MESSAGE,
+                "Missing conversation_id or task_id",
+                ref_type=ClientMessageType.CHAT_CANCEL.value
+            )
+            return
+
+        # 检查订阅状态
+        conn = self._ws_manager.get_connection(connection_id)
+        if not conn or conn.subscription != conversation_id:
+            await self._send_error(
+                connection_id,
+                ErrorCode.NOT_SUBSCRIBED,
+                f"Not subscribed to conversation: {conversation_id}",
+                ref_type=ClientMessageType.CHAT_CANCEL.value
+            )
+            return
+
+        try:
+            # 调用任务服务取消任务
+            from src.conversation.application.task_service import task_application_service
+
+            reason = payload.get("reason", "用户取消")
+            success = await task_application_service.cancel_task(task_id, reason)
+
+            if not success:
+                await self._send_error(
+                    connection_id,
+                    ErrorCode.INTERNAL_ERROR,
+                    "Failed to cancel task (task may not exist or already completed)",
+                    ref_type=ClientMessageType.CHAT_CANCEL.value
+                )
+                return
+
+            logger.info(f"任务取消成功 | conn_id: {connection_id}, task_id: {task_id}")
+
+        except Exception as e:
+            logger.error(f"取消任务失败 | conn_id: {connection_id}, error: {e}")
+            await self._send_error(
+                connection_id,
+                ErrorCode.INTERNAL_ERROR,
+                f"Failed to cancel task: {e}",
+                ref_type=ClientMessageType.CHAT_CANCEL.value
             )
 
     # ========== 工具方法 ==========

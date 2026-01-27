@@ -203,6 +203,65 @@ class TaskApplicationService:
         logger.error(f"任务失败 | task_id: {task_id}, error: {error}")
         return True
 
+    async def cancel_task(self, task_id: str, reason: str = "用户取消") -> bool:
+        """取消任务：验证状态转换 + 更新状态 + 发送事件
+
+        Args:
+            task_id: 任务ID
+            reason: 取消原因
+
+        Returns:
+            是否成功取消
+        """
+        # 1. 获取当前任务
+        task = await self._repository.find_by_id(task_id)
+        if not task:
+            logger.warning(f"任务不存在，无法取消 | task_id: {task_id}")
+            return False
+
+        # 2. 验证状态转换
+        validation = TaskDomainService.validate_transition(
+            from_status=task.status,
+            to_status=TaskStatus.CANCELLED,
+        )
+
+        if not validation.allowed:
+            logger.warning(
+                f"非法状态转换被拒绝 | "
+                f"task_id: {task_id}, "
+                f"from: {task.status.value}, "
+                f"to: {TaskStatus.CANCELLED.value}, "
+                f"reason: {validation.reason}"
+            )
+            return False
+
+        # 3. 发送取消事件
+        await event_bus.emit(
+            TaskEvent(
+                task_id=task_id,
+                conversation_id=task.conversation_id,
+                event_type=EventType.STATUS_TASK_CANCELLED,
+                data=TaskStatusData(message=f"任务已取消: {reason}"),
+            )
+        )
+
+        # 4. 更新状态
+        await self._repository.update_status(task_id, TaskStatus.CANCELLED, error=reason)
+
+        # 5. 记录状态转换
+        TaskDomainService.log_transition(task_id, task.status, TaskStatus.CANCELLED)
+
+        # 6. 处理副作用（清理资源）
+        if validation.side_effects:
+            for effect in validation.side_effects:
+                logger.info(f"任务取消副作用 | task_id: {task_id}, effect: {effect}")
+            # 终态任务需要清理资源
+            if TaskDomainService.should_cleanup(TaskStatus.CANCELLED):
+                self.cleanup_task(task_id)
+
+        logger.info(f"取消任务 | task_id: {task_id}, reason: {reason}")
+        return True
+
     async def get_task(self, task_id: str) -> Optional[Task]:
         """获取任务信息"""
         return await self._repository.find_by_id(task_id)

@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlmodel import SQLModel, create_engine
 
 from src._infrastructure.config import get_settings
-from src._shared.utils.logger import configure_sqlalchemy_logging
 
 _async_engine = None
 _AsyncSession = None
@@ -43,7 +42,6 @@ def get_async_engine():
         elif url.startswith("sqlite://"):
             url = url.replace("sqlite://", "sqlite+aiosqlite://", 1)
 
-        configure_sqlalchemy_logging(level=logging.INFO)
         _async_engine = create_async_engine(url, echo=False, pool_pre_ping=True)
     return _async_engine
 

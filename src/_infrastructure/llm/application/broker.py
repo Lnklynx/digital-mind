@@ -70,7 +70,7 @@ class ModelBroker:
             self._mark_success(model)
 
             # 记录响应
-            logger.info(f"[Model Response] model={model}, text_length={len(result.text or '')}, "
+            logger.info(f"[Model Response] model={model}, text_length={len(result.content or '')}, "
                         f"has_tool_calls={bool(result.tool_calls)}, usage={result.usage}")
 
             return result

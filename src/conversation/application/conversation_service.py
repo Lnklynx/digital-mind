@@ -50,6 +50,7 @@ class ConversationService:
             content: str,
             extra: dict | None = None,
             raw_content: str | None = None,
+            reasoning_content: str | None = None,
     ) -> Message:
         """向会话中添加一条新消息（底层方法）"""
         async with async_session() as db:
@@ -65,6 +66,7 @@ class ConversationService:
                 role=role,
                 content=content,
                 raw_content=raw_content,
+                reasoning_content=reasoning_content,
                 extra=extra,
             )
             return await msg_repo.create(message)
@@ -75,6 +77,7 @@ class ConversationService:
             message: ChatMessage,
             extra: dict | None = None,
             raw_content: str | None = None,
+            reasoning_content: str | None = None,
     ) -> Message:
         """保存 ChatMessage 到数据库"""
         final_extra = extra.copy() if extra else {}
@@ -92,7 +95,8 @@ class ConversationService:
             message.role,
             message.content,
             final_extra if final_extra else None,
-            raw_content=raw_content
+            raw_content=raw_content,
+            reasoning_content=reasoning_content
         )
 
     async def add_chat_messages_batch(

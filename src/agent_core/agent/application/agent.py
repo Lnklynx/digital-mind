@@ -198,13 +198,18 @@ class Agent:
             async def on_message_persist(
                     self,
                     conversation_id: str,
-                    message: ChatMessage
+                    message: ChatMessage,
+                    reasoning_content: str | None = None,
             ) -> None:
                 if not conversation_id:
                     return
 
                 try:
-                    await agent._conversation_service.add_chat_message(conversation_id, message)
+                    await agent._conversation_service.add_chat_message(
+                        conversation_id, 
+                        message,
+                        reasoning_content=reasoning_content
+                    )
                     logger.info(f"持久化消息成功 | role: {message.role}")
                 except Exception as e:
                     logger.error(f"持久化消息失败 | error: {e}", exc_info=True)
@@ -227,6 +232,18 @@ class Agent:
                     )
                 except Exception as e:
                     logger.error(f"记录使用统计失败 | error: {e}", exc_info=True)
+
+            async def on_check_cancellation(self, task_id: str) -> bool:
+                """检查任务是否被取消"""
+                try:
+                    from src.conversation.application.task_service import task_application_service
+                    from src.conversation.domain import TaskStatus
+
+                    task = await task_application_service.get_task(task_id)
+                    return task.status == TaskStatus.CANCELLED if task else False
+                except Exception as e:
+                    logger.error(f"检查取消状态失败 | error: {e}", exc_info=True)
+                    return False
 
         return AgentCallbacks()
 
@@ -273,7 +290,8 @@ class Agent:
                 conversation_id=self._current_conversation_id,
                 event_type=EventType.CONTENT_AGENT_THOUGHT,
                 data=AgentThoughtData(
-                    text=response.content if response.content else None,
+                    content=response.content if response.content else None,
+                    reasoning_content=response.reasoning_content if response.reasoning_content else None,
                     tool_calls=tool_calls_data,
                     metadata=metadata,
                 ),

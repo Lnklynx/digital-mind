@@ -27,7 +27,7 @@ async def transcribe(
     """
     audio_data = await file.read()
     result = await speech_service.transcribe(audio_data, language)
-    return success_response(data=TranscribeResponse(text=result.text))
+    return success_response(data=TranscribeResponse(text=result.content))
 
 
 @router.post("/transcribe-from-url", response_model=StandardResponse[TranscribeResponse])
@@ -46,7 +46,7 @@ async def transcribe_from_url(
     - **language**: 语言代码（可选，如 'zh', 'en'）
     """
     result = await speech_service.transcribe_from_url(request.audio_url, request.language)
-    return success_response(data=TranscribeResponse(text=result.text))
+    return success_response(data=TranscribeResponse(text=result.content))
 
 
 @router.post("/presign-upload", response_model=StandardResponse[PresignUploadResponse])

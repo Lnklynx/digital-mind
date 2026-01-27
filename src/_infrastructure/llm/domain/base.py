@@ -4,8 +4,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
-from src._shared.domain import ChatMessage, ToolCall, TokenUsage
-
+from src._shared.domain import ToolCall, TokenUsage
 from .requests import ASRRequest, LLMRequest, ModelRequest
 
 
@@ -14,6 +13,10 @@ class LLMResponse:
     """LLM 响应，包含文本和工具调用信息"""
 
     content: str = field(metadata={"description": "LLM 生成的文本内容"})
+    reasoning_content: str | None = field(
+        default=None,
+        metadata={"description": "深度思考模式的思考过程内容"}
+    )
     tool_calls: list[ToolCall] = field(
         default_factory=list,
         metadata={"description": "工具调用列表"}
@@ -30,7 +33,8 @@ class LLMResponse:
 @dataclass
 class ModelResponse:
     """统一模型响应"""
-    text: str | None = None
+    content: str | None = None
+    reasoning_content: str | None = None
     tool_calls: list[ToolCall] | None = None
     audio_data: bytes | None = None
     usage: TokenUsage | None = None
@@ -53,7 +57,8 @@ class BaseLLM(BaseProvider):
             raise TypeError(f"Expected LLMRequest, got {type(request)}")
         response = await self._chat(request)
         return ModelResponse(
-            text=response.content,
+            content=response.content,
+            reasoning_content=response.reasoning_content,
             tool_calls=response.tool_calls if response.tool_calls else None,
             usage=response.usage,
         )

@@ -12,7 +12,7 @@ class SpeechService:
         model_client = get_model_client()
         response = await model_client.invoke(request)
         return TranscriptionResult(
-            text=response.text or "",
+            text=response.content or "",
             duration=0.0,
             language=language or "zh",
         )
@@ -23,7 +23,7 @@ class SpeechService:
         model_client = get_model_client()
         response = await model_client.invoke(request)
         return TranscriptionResult(
-            text=response.text or "",
+            text=response.content or "",
             duration=0.0,
             language=language or "zh",
         )

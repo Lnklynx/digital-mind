@@ -48,7 +48,8 @@ class EventMetadata(BaseModel):
 # ========== 内容事件数据模型 ==========
 class AgentThoughtData(BaseModel):
     """Agent思考过程数据 - 对应LLM返回的带工具调用的AIMessage"""
-    text: Optional[str] = None
+    content: Optional[str] = Field(default=None, description="LLM生成的文本内容（可能包含说明文字）")
+    reasoning_content: Optional[str] = Field(default=None, description="深度思考模式的思考过程内容")
     tool_calls: Optional[List[Dict[str, Any]]] = None
     metadata: Optional[EventMetadata] = None
 
@@ -93,6 +94,7 @@ class EventType:
     STATUS_TASK_STARTED = "status.task.started"
     STATUS_TASK_COMPLETED = "status.task.completed"
     STATUS_TASK_FAILED = "status.task.failed"
+    STATUS_TASK_CANCELLED = "status.task.cancelled"
 
     # 状态事件：LLM调用
     STATUS_LLM_CALLING = "status.llm.calling"

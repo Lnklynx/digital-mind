@@ -11,6 +11,7 @@ class ClientMessageType(str, Enum):
     PING = "ping"
     CHAT_SEND = "chat.send"
     CHAT_RESUME = "chat.resume"
+    CHAT_CANCEL = "chat.cancel"
 
 
 # ========== 服务端消息类型 ==========
@@ -52,6 +53,13 @@ class ChatResumePayload(typing.TypedDict):
     """chat.resume消息的payload"""
     conversation_id: str
     message: str
+
+
+class ChatCancelPayload(typing.TypedDict, total=False):
+    """chat.cancel消息的payload"""
+    conversation_id: str
+    task_id: str
+    reason: typing.Optional[str]
 
 
 class ErrorPayload(typing.TypedDict, total=False):

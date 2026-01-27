@@ -62,7 +62,8 @@ class ModelClient:
         """LLM 对话接口（兼容旧接口）"""
         response = await self.invoke(request)
         return LLMResponse(
-            content=response.text or "",
+            content=response.content or "",
+            reasoning_content=response.reasoning_content or "",
             tool_calls=list(response.tool_calls) if response.tool_calls else [],
             usage=response.usage,
         )
@@ -103,6 +104,8 @@ class ModelClient:
 
 # 全局唯一无状态单例（将在启动时注入 storage）
 model_client = None
+
+
 def get_model_client(storage=None) -> ModelClient:
     """获取全局 ModelClient 实例"""
     global model_client

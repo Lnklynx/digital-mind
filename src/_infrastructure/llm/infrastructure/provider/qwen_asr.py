@@ -108,10 +108,10 @@ class QwenASR(BaseASR):
                     # 提取文本内容
                     for item in content:
                         if isinstance(item, dict) and 'text' in item:
-                            return ModelResponse(text=item['text'])
+                            return ModelResponse(content=item['text'])
 
         logger.warning("No transcription result found")
-        return ModelResponse(text="")
+        return ModelResponse(content="")
 
     async def _transcribe_paraformer(self, file_url: str) -> ModelResponse:
         """使用 paraformer 系列模型进行识别（旧 API）"""
@@ -137,7 +137,7 @@ class QwenASR(BaseASR):
         result = response.output
         transcripts = result.get("results", [])
         if not transcripts:
-            return ModelResponse(text="")
+            return ModelResponse(content="")
 
         transcript = transcripts[0]
         transcription_url = transcript.get("transcription_url", "")
@@ -150,4 +150,4 @@ class QwenASR(BaseASR):
         else:
             text = transcription_url
 
-        return ModelResponse(text=text)
+        return ModelResponse(content=text)

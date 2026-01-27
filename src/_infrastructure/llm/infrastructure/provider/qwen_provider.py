@@ -23,11 +23,13 @@ class QwenLLM(BaseLLM):
             api_key: str,
             model: str = "qwen-turbo",
             use_http: bool = False,
-            cache_config: dict | None = None
+            cache_config: dict | None = None,
+            enable_thinking: bool = False,
     ):
         self.api_key = api_key
         self.model = model
         self.use_http = use_http
+        self.enable_thinking = enable_thinking
         self._converter = QwenConverter()
 
         # 解析缓存配置
@@ -71,7 +73,8 @@ class QwenLLM(BaseLLM):
             "messages": formatted_messages,
             "temperature": request.temperature,
             "stream": True,
-            "incremental_output": True  # 增量输出
+            "incremental_output": True,  # 增量输出
+            "enable_thinking": self.enable_thinking,  # 深度思考支持
         }
 
         if request.tools:
@@ -85,21 +88,33 @@ class QwenLLM(BaseLLM):
 
         responses = await AioGeneration.call(**kwargs)
 
+        reasoning_header_shown = False
+        answer_header_shown = False
+
         async for response in responses:
             if response.status_code == 200:
-                content = response.output.choices[0].message.content
+                message = response.output.choices[0].message
+
+                # 处理思考内容
+                reasoning_content = message.get("reasoning_content", "")
+                if reasoning_content:
+                    if not reasoning_header_shown:
+                        yield "\n" + "=" * 20 + "思考过程" + "=" * 20 + "\n"
+                        reasoning_header_shown = True
+                    yield reasoning_content
+
+                # 处理回复内容
+                content = message.get("content", "")
                 if content:
+                    if not answer_header_shown:
+                        yield "\n" + "=" * 20 + "完整回复" + "=" * 20 + "\n"
+                        answer_header_shown = True
                     yield content
             else:
                 raise RuntimeError(f"Qwen streaming error: {response.message}")
 
     async def _stream_via_http(self, request: LLMRequest) -> AsyncIterator[str]:
         """通过HTTP异步流式访问 (SSE)"""
-        # TODO: 实现 DashScope HTTP SSE 协议
-        raise NotImplementedError("Qwen HTTP stream not implemented yet")
-
-    async def _chat_via_http(self, request: LLMRequest) -> LLMResponse:
-        """通过HTTP直接访问DashScope API"""
         # 自动应用缓存策略（对业务层透明）
         formatted_messages = self._prepare_messages_with_cache(request.messages)
 
@@ -109,7 +124,8 @@ class QwenLLM(BaseLLM):
                 "messages": formatted_messages
             },
             "parameters": {
-                "temperature": request.temperature
+                "temperature": request.temperature,
+                "enable_thinking": self.enable_thinking,  # 深度思考支持
             }
         }
 
@@ -123,7 +139,85 @@ class QwenLLM(BaseLLM):
             payload["parameters"]["top_p"] = request.top_p
 
         for key, value in request.extra_params.items():
-            if key not in ["tools", "tool_choice", "max_tokens", "top_p", "temperature"]:
+            if key not in ["tools", "tool_choice", "max_tokens", "top_p", "temperature", "enable_thinking"]:
+                payload["parameters"][key] = value
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
+
+        reasoning_header_shown = False
+        answer_header_shown = False
+
+        try:
+            async with self.client.stream("POST", self.api_url, json=payload, headers=headers) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line or not line.startswith("data: "):
+                        continue
+
+                    try:
+                        chunk_data = json.loads(line[6:])
+                        if chunk_data.get("event") == "[DONE]":
+                            break
+
+                        output = chunk_data.get("output", {})
+                        if "choices" in output and output["choices"]:
+                            message = output["choices"][0].get("message", {})
+
+                            # 处理思考内容
+                            reasoning_content = message.get("reasoning_content", "")
+                            if reasoning_content:
+                                if not reasoning_header_shown:
+                                    yield "\n" + "=" * 20 + "思考过程" + "=" * 20 + "\n"
+                                    reasoning_header_shown = True
+                                yield reasoning_content
+
+                            # 处理回复内容
+                            content = message.get("content", "")
+                            if content:
+                                if not answer_header_shown:
+                                    yield "\n" + "=" * 20 + "完整回复" + "=" * 20 + "\n"
+                                    answer_header_shown = True
+                                yield content
+                    except (json.JSONDecodeError, KeyError):
+                        continue
+        except httpx.HTTPStatusError as e:
+            try:
+                error_data = e.response.json()
+                error_msg = error_data.get("message", str(e))
+            except:
+                error_msg = str(e)
+            raise RuntimeError(f"Qwen API error: {error_msg}")
+
+    async def _chat_via_http(self, request: LLMRequest) -> LLMResponse:
+        """通过HTTP直接访问DashScope API"""
+        # 自动应用缓存策略（对业务层透明）
+        formatted_messages = self._prepare_messages_with_cache(request.messages)
+
+        payload = {
+            "model": self.model,
+            "input": {
+                "messages": formatted_messages
+            },
+            "parameters": {
+                "temperature": request.temperature,
+                "enable_thinking": self.enable_thinking,  # 深度思考支持
+            }
+        }
+
+        if request.tools:
+            payload["parameters"]["tools"] = request.tools
+        if request.tool_choice:
+            payload["parameters"]["tool_choice"] = request.tool_choice
+        if request.max_tokens:
+            payload["parameters"]["max_tokens"] = request.max_tokens
+        if request.top_p:
+            payload["parameters"]["top_p"] = request.top_p
+
+        for key, value in request.extra_params.items():
+            if key not in ["tools", "tool_choice", "max_tokens", "top_p", "temperature", "enable_thinking"]:
                 payload["parameters"][key] = value
 
         headers = {
@@ -141,9 +235,12 @@ class QwenLLM(BaseLLM):
             output = result.get("output", {})
             tool_calls = []
 
+            reasoning_content = ""
             if "choices" in output and output["choices"]:
                 message = output["choices"][0].get("message", {})
                 content = message.get("content", "")
+                reasoning_content = message.get("reasoning_content", "") or None  # 获取思考内容，转换为 None 如果为空
+
                 if "tool_calls" in message:
                     for tc in message["tool_calls"]:
                         try:
@@ -182,7 +279,12 @@ class QwenLLM(BaseLLM):
                     cache_creation_tokens=cache_creation
                 )
 
-            return LLMResponse(content=content, tool_calls=tool_calls, usage=usage)
+            return LLMResponse(
+                content=content,
+                reasoning_content=reasoning_content if self.enable_thinking else None,
+                tool_calls=tool_calls,
+                usage=usage
+            )
         except httpx.HTTPStatusError as e:
             try:
                 error_data = e.response.json()
@@ -204,7 +306,8 @@ class QwenLLM(BaseLLM):
             "model": self.model,
             "messages": formatted_messages,
             "temperature": request.temperature,
-            "stream": False
+            "stream": False,
+            "enable_thinking": self.enable_thinking,  # 深度思考支持
         }
 
         if request.tools:
@@ -218,7 +321,7 @@ class QwenLLM(BaseLLM):
 
         kwargs.update(request.extra_params)
 
-        logger.info(f"[Qwen API] 调用开始 | model={self.model}, messages_count={len(formatted_messages)}")
+        logger.info(f"[Qwen API] 调用开始 | model={self.model}, messages_count={len(formatted_messages)}, enable_thinking={self.enable_thinking}")
         response = await AioGeneration.call(**kwargs)
         logger.info(f"[Qwen API] 调用完成 | model={self.model}, status={response.status_code}")
 
@@ -227,6 +330,8 @@ class QwenLLM(BaseLLM):
         if response.status_code == 200:
             message = response.output.choices[0].message
             content = message.get("content", "")
+            reasoning_content = message.get("reasoning_content", "") or None  # 获取思考内容，转换为 None 如果为空
+
             tool_calls = []
 
             # 记录原始响应，用于调试
@@ -281,7 +386,12 @@ class QwenLLM(BaseLLM):
                     cache_creation_tokens=cache_creation
                 )
 
-            return LLMResponse(content=content, tool_calls=tool_calls, usage=usage)
+            return LLMResponse(
+                content=content,
+                reasoning_content=reasoning_content if self.enable_thinking else None,
+                tool_calls=tool_calls,
+                usage=usage
+            )
         else:
             logger.error(f"[Qwen] API错误 | status: {response.status_code}, message: {response.message}, "
                          f"request_id: {getattr(response, 'request_id', 'N/A')}")

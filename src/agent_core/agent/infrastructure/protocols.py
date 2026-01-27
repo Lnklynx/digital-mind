@@ -63,9 +63,16 @@ class ExecutionCallbacks(Protocol):
     async def on_message_persist(
             self,
             conversation_id: str,
-            message: "ChatMessage"
+            message: "ChatMessage",
+            reasoning_content: str | None = None,
     ) -> None:
-        """消息持久化"""
+        """消息持久化
+        
+        Args:
+            conversation_id: 会话ID
+            message: 要持久化的消息
+            reasoning_content: 深度思考模式的思考过程内容（可选）
+        """
         ...
 
     async def on_usage_record(
@@ -77,4 +84,8 @@ class ExecutionCallbacks(Protocol):
             iteration: int,
     ) -> None:
         """使用统计记录"""
+        ...
+
+    async def on_check_cancellation(self, task_id: str) -> bool:
+        """检查任务是否被取消"""
         ...

@@ -5,14 +5,14 @@
 """
 from typing import TYPE_CHECKING
 
+from src._infrastructure.llm import LLMRequest
+from src._shared.domain import ChatMessage
+from src._shared.tracing import traceable
+from src._shared.utils.logger import get_logger
 from src.agent_core.agent.domain.execution_state import ExecutionState
 from src.agent_core.agent.domain.result import AgentResult, PendingUserInput
 from src.agent_core.agent.domain.task import AgentTask
-from src._infrastructure.llm import LLMRequest
-from src._shared.domain import ChatMessage
 from src.agent_core.tools.context import ToolExecutionContext, PendingUserInput as ToolPendingUserInput
-from src._shared.tracing import traceable
-from src._shared.utils.logger import get_logger
 
 if TYPE_CHECKING:
     from src.agent_core.agent.config.schema import AgentConfig
@@ -67,6 +67,11 @@ class AgentExecutor:
 
         # 主执行循环
         while not state.should_stop(self._config.max_iterations):
+            # 检查任务是否被取消
+            if await self._check_cancellation(task.task_id, callbacks):
+                logger.info(f"任务被取消 | task_id: {task.task_id}")
+                break
+
             # 1. 调用LLM
             response = await self._call_llm(
                 task_id=task.task_id,
@@ -83,7 +88,8 @@ class AgentExecutor:
             # 3. 持久化assistant消息
             if callbacks:
                 assistant_msg = state.messages[-1]  # 最后一条是assistant消息
-                await callbacks.on_message_persist(task.conversation_id, assistant_msg)
+                reasoning_content = response.reasoning_content if response.reasoning_content else None
+                await callbacks.on_message_persist(task.conversation_id, assistant_msg, reasoning_content)
 
             # 4. 发送事件
             if callbacks:
@@ -145,6 +151,24 @@ class AgentExecutor:
         )
 
         return result
+
+    async def _check_cancellation(
+            self,
+            task_id: str,
+            callbacks: "ExecutionCallbacks | None"
+    ) -> bool:
+        """检查任务是否被取消
+
+        Args:
+            task_id: 任务ID
+            callbacks: 回调接口
+
+        Returns:
+            是否已取消
+        """
+        if callbacks:
+            return await callbacks.on_check_cancellation(task_id)
+        return False
 
     async def _call_llm(
             self,
