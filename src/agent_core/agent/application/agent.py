@@ -9,7 +9,7 @@ from src.agent_core.agent.domain.result import AgentResult
 from src.agent_core.agent.domain.task import AgentTask
 from src.agent_core.agent.infrastructure.executor import AgentExecutor
 from src.agent_core.agent.infrastructure.protocols import ExecutionCallbacks, ExecutionServices
-from src._infrastructure.llm import LLMResponse, ModelClient
+from src._infrastructure.llm import LLMResponse, get_model_client
 from src._shared.domain import ChatMessage
 from src._infrastructure.event import (
     AgentThoughtData,
@@ -67,7 +67,7 @@ class Agent:
         self._executor = AgentExecutor(config=config)
 
         # 创建 LLM 客户端
-        self._llm_client = ModelClient()
+        self._llm_client = get_model_client()
 
         logger.info(f"Agent初始化完成: {config.agent_id}")
 

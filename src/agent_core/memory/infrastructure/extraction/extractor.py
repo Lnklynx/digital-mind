@@ -74,7 +74,8 @@ class MemoryExtractor:
         )
 
         try:
-            response = await get_model_client().chat(request)
+            client = get_model_client()
+            response = await client.chat(request)
             content = response.content.strip()
 
             if "```json" in content:
