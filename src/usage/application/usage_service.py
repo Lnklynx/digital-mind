@@ -94,6 +94,14 @@ class UsageService:
         """获取每日用量趋势"""
         return await self._repo.get_daily_trend(days)
 
+    async def get_context_usage(self, conversation_id: str) -> int:
+        """获取当前上下文用量（最后一次 LLM 调用的 prompt_tokens）"""
+        try:
+            return await self._repo.get_last_prompt_tokens(conversation_id)
+        except Exception as e:
+            logger.error(f"获取上下文用量失败 | error: {e}", exc_info=True)
+            return 0
+
 
 # 全局单例
 usage_service = UsageService()

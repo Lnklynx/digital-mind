@@ -273,10 +273,10 @@ class Agent:
         metadata = None
         if self._current_conversation_id:
             try:
-                session_total = await usage_service.get_session_total(self._current_conversation_id)
+                context_current = await usage_service.get_context_usage(self._current_conversation_id)
                 metadata = EventMetadata(
                     usage=UsageMeta(
-                        session_total=session_total,
+                        context_current=context_current,
                         context_limit=262144  # TODO: 从模型配置读取
                     )
                 )
@@ -312,10 +312,10 @@ class Agent:
             metadata = None
             if self._current_conversation_id:
                 try:
-                    session_total = await usage_service.get_session_total(self._current_conversation_id)
+                    context_current = await usage_service.get_context_usage(self._current_conversation_id)
                     metadata = EventMetadata(
                         usage=UsageMeta(
-                            session_total=session_total,
+                            context_current=context_current,
                             context_limit=262144  # TODO: 从模型配置读取
                         )
                     )

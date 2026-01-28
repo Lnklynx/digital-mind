@@ -139,3 +139,15 @@ class UsageRepository(ABC):
             每日用量列表
         """
         pass
+
+    @abstractmethod
+    async def get_last_prompt_tokens(self, conversation_id: str) -> int:
+        """获取最后一次 LLM 调用的 prompt_tokens（当前上下文占用）
+
+        Args:
+            conversation_id: 会话UID
+
+        Returns:
+            最后一次调用的 prompt_tokens，如果没有记录则返回 0
+        """
+        pass

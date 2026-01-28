@@ -36,7 +36,7 @@ class ToolStatusData(BaseModel):
 # ========== 元数据模型 ==========
 class UsageMeta(BaseModel):
     """Token 用量元数据"""
-    session_total: int = Field(..., description="会话累计 token")
+    context_current: int = Field(..., description="当前上下文占用 token")
     context_limit: int = Field(..., description="模型上下文窗口限制")
 
 

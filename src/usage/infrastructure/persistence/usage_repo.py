@@ -339,7 +339,7 @@ class UsageRepositoryImpl(UsageRepository):
         ).where(LLMUsage.is_deleted == False).group_by(func.date(LLMUsage.created_at))
 
         query = query.order_by(desc("date")).limit(days)
-        
+
         if self._db:
             result = await self._db.execute(query)
             rows = result.all()
@@ -347,7 +347,7 @@ class UsageRepositoryImpl(UsageRepository):
             async with async_session() as session:
                 result = await session.execute(query)
                 rows = result.all()
-                
+
         return [
             {
                 "date": str(row.date),
@@ -360,6 +360,24 @@ class UsageRepositoryImpl(UsageRepository):
             }
             for row in rows
         ]
+
+    async def get_last_prompt_tokens(self, conversation_id: str) -> int:
+        """获取最后一次 LLM 调用的 prompt_tokens（当前上下文占用）"""
+        stmt = select(LLMUsage.prompt_tokens) \
+            .where(LLMUsage.conversation_id == conversation_id) \
+            .where(LLMUsage.scene == "agent_core") \
+            .order_by(desc(LLMUsage.created_at)) \
+            .limit(1)
+
+        if self._db:
+            result = await self._db.execute(stmt)
+            value = result.scalar()
+            return value or 0
+
+        async with async_session() as session:
+            result = await session.execute(stmt)
+            value = result.scalar()
+            return value or 0
 
 
 # 全局单例
