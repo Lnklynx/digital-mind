@@ -262,7 +262,7 @@ class ToolListResponse(BaseModel):
 
 class UsageResponse(BaseModel):
     """会话 Token 用量响应"""
-    session_total: int = Field(..., description="会话累计 token")
+    context_current: int = Field(..., description="当前上下文占用")
     context_limit: int = Field(..., description="模型上下文窗口限制")
     prompt_tokens: int = Field(default=0, description="输入 token 数")
     completion_tokens: int = Field(default=0, description="输出 token 数")

@@ -215,11 +215,11 @@ async def get_history(conversation_id: str,
     summary="获取会话 Token 用量",
 )
 async def get_usage(conversation_id: str) -> StandardResponse:
-    """获取会话累计 Token 用量"""
-    session_total = await usage_service.get_session_total(conversation_id)
+    """获取会话当前上下文用量"""
+    context_current = await usage_service.get_context_usage(conversation_id)
     return success_response(
         data=UsageResponse(
-            session_total=session_total,
+            context_current=context_current,
             context_limit=262144,  # TODO: 从模型配置读取 (qwen3-max: 256K)
         )
     )
