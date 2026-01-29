@@ -311,45 +311,7 @@ class ChatOrchestrator:
             # 3. 获取会话历史消息
             messages = await self._get_conversation_history(request.conversation_id)
 
-            # 4. 历史上下文压缩
-            # ToDo 需要调整，不是每次会话前都进行内容压缩的，只有在上下文达到某一阈值时才开始压缩
-            if agent.context:
-                compression_result = await agent.context.compress_context(
-                    request.conversation_id, messages, request.message, task_id
-                )
-                messages = compression_result.messages
-
-                if compression_result.context_exhausted:
-                    from src._infrastructure.event import (
-                        EventType,
-                        FinalAnswerData,
-                        TaskEvent,
-                    )
-                    from src._infrastructure.event import event_bus
-
-                    await event_bus.emit(
-                        TaskEvent(
-                            task_id=task_id,
-                            conversation_id=request.conversation_id,
-                            event_type=EventType.CONTENT_CONTEXT_EXHAUSTED,
-                            data=FinalAnswerData(
-                                content="上下文已满，无法继续处理。请创建新任务继续对话。",
-                                finish_reason="context_exhausted",
-                            ),
-                        )
-                    )
-                    await self._update_task_status(task_id, TaskStatus.COMPLETED)
-                    return
-
-                # 如果执行了压缩，持久化结果
-                if compression_result.did_compress and compression_result.summary_content:
-                    await self._conversation_service.persist_compression(
-                        request.conversation_id,
-                        compression_result.summary_content,
-                        compression_result.compressed_ids,
-                    )
-
-            # 5. 准备scope数据
+            # 4. 准备scope数据
             scope_data = None
             if request.scope:
                 scope_data = request.scope.model_dump(exclude_none=True)
@@ -425,7 +387,11 @@ class ChatOrchestrator:
             )
 
             # 9. 执行Agent
-            result = await agent.execute(task)
+            try:
+                result = await agent.execute(task)
+            finally:
+                # 任务执行完成后清理沙箱容器（如果有绑定的话）
+                await self._cleanup_sandbox_if_bound(request.conversation_id)
 
             logger.info(
                 f"[编排器] Agent执行完成 | "
@@ -462,9 +428,7 @@ class ChatOrchestrator:
 
                 # 11. 异步提取记忆（Task 5 - 不阻塞响应）
                 if self._memory_service:
-                    asyncio.create_task(
-                        self._extract_memories(request.conversation_id)
-                    )
+                    asyncio.create_task(self._extract_memories(request.conversation_id))
 
         except Exception as e:
             logger.error(
@@ -512,7 +476,7 @@ class ChatOrchestrator:
     ):
         """准备Agent任务"""
         from src.agent_core.agent.domain.task import AgentTask
-        
+
         # 如果user_input为空，说明消息已经在历史中（如恢复任务时）
         if user_input:
             # 构建用户消息（含附件、知识库范围）
@@ -584,6 +548,24 @@ class ChatOrchestrator:
             logger.info(f"记忆提取成功 | conversation_id: {conversation_id}")
         except Exception as e:
             logger.warning(f"记忆提取失败: {e}")
+
+    async def _cleanup_sandbox_if_bound(self, conversation_id: str) -> None:
+        """任务结束时清理沙箱容器（如果有绑定的话）
+
+        懒加载模式：只有在任务执行过程中使用了沙箱，才需要清理。
+
+        Args:
+            conversation_id: 会话ID
+        """
+        try:
+            from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
+            sandbox_service = await SandboxCompositionRoot.get_service()
+            if sandbox_service is not None and sandbox_service.has_bound_container(conversation_id):
+                await sandbox_service.unbind_container_from_session(conversation_id)
+                logger.debug(f"[编排器] 沙箱容器已清理 | conversation_id: {conversation_id}")
+        except Exception as e:
+            # 沙箱清理失败不影响任务结果
+            logger.warning(f"[编排器] 沙箱容器清理失败: {e}")
 
 
 # 全局单例

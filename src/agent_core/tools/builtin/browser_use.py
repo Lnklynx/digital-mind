@@ -10,7 +10,7 @@ from typing import Optional
 from urllib.parse import urlparse
 
 from src._shared.utils.logger import get_logger
-from src.sandbox.application import SandboxApplicationService
+from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
 from ..core.tool import Tool
 from ..context import ToolResult
 
@@ -85,13 +85,13 @@ asyncio.run(main())
 '''
 
 
-class BrowserAutomationTool(Tool):
+class BrowserUseTool(Tool):
     """浏览器自动化工具
 
     允许 Agent 在沙箱中使用 Playwright 进行网页自动化操作
     """
 
-    name = "browser_automation"
+    name = "browser_use"
     description = """Automate web browser operations using Playwright in a sandbox environment.
 
 Supported actions:
@@ -166,16 +166,13 @@ Limitations:
 
     def __init__(
             self,
-            sandbox_session_manager: SandboxApplicationService,
             conversation_id: str,
     ):
         """初始化浏览器自动化工具
 
         Args:
-            sandbox_session_manager: 沙箱应用服务
             conversation_id: 会话ID
         """
-        self.sandbox_session_manager = sandbox_session_manager
         self.conversation_id = conversation_id
 
     async def execute(
@@ -228,12 +225,19 @@ Limitations:
         Returns:
             dict: 执行结果 {"success": bool, "data": any, "error": str}
         """
-        script = PLAYWRIGHT_SCRIPT_TEMPLATE.format(action_code=action_code)
+        # 处理 action_code 的缩进：模板中 {action_code} 位于 try 块内，需要 12 个空格缩进
+        indent = "            "  # 12 spaces
+        lines = action_code.strip().split("\n")
+        indented_lines = [lines[0]] + [indent + line if line.strip() else line for line in lines[1:]]
+        indented_action_code = "\n".join(indented_lines)
+
+        script = PLAYWRIGHT_SCRIPT_TEMPLATE.format(action_code=indented_action_code)
 
         # 使用 heredoc 方式执行多行脚本
         command = f"python3 << 'PLAYWRIGHT_EOF'\n{script}\nPLAYWRIGHT_EOF"
 
-        result = await self.sandbox_session_manager.execute_in_session(
+        sandbox_service = await SandboxCompositionRoot.get_service()
+        result = await sandbox_service.execute_in_session(
             conversation_id=self.conversation_id,
             command=command,
             timeout=timeout,
@@ -325,7 +329,8 @@ result["data"] = {{"path": "{screenshot_path}", "type": "page", "full_page": {fu
 
         # 读取截图文件并上传到存储
         try:
-            screenshot_bytes = await self.sandbox_session_manager.read_file_from_session(
+            sandbox_service = await SandboxCompositionRoot.get_service()
+            screenshot_bytes = await sandbox_service.read_file_from_session(
                 conversation_id=self.conversation_id,
                 path=screenshot_path,
             )
@@ -503,4 +508,4 @@ result["data"] = {{"result": js_result}}
             return ToolResult(output=f"JavaScript 执行失败: {exec_result['error']}")
 
 
-__all__ = ["BrowserAutomationTool"]
+__all__ = ["BrowserUseTool"]

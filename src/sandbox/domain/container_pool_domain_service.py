@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Dict, Optional, Set
 
 from src._shared.utils.logger import get_logger
-from src.sandbox.domain.container import Container, ContainerState
+from src.sandbox.domain.container import Container
 from src.sandbox.domain.repositories import IContainerRepository
 
 logger = get_logger(__name__)

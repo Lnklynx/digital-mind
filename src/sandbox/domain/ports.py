@@ -70,8 +70,3 @@ class ISecurityValidator(Protocol):
     def parse_command(self, command: str) -> List[str]:
         """解析命令为参数列表"""
         ...
-
-
-# 向后兼容别名
-ICommandValidator = ISecurityValidator
-IPathValidator = ISecurityValidator

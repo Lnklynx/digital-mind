@@ -58,8 +58,6 @@ from .repositories import (
 from .ports import (
     IExecutor,
     ISecurityValidator,
-    ICommandValidator,  # 向后兼容
-    IPathValidator,  # 向后兼容
 )
 
 __all__ = [
@@ -102,6 +100,4 @@ __all__ = [
     # 端口定义
     "IExecutor",
     "ISecurityValidator",
-    "ICommandValidator",
-    "IPathValidator",
 ]

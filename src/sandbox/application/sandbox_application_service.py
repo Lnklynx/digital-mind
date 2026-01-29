@@ -157,6 +157,120 @@ class SandboxApplicationService:
 
         return session
 
+    async def bind_container_to_session(
+            self,
+            conversation_id: str,
+            user_id: Optional[str] = None,
+    ) -> bool:
+        """任务开始时绑定容器到会话
+
+        在任务执行期间，会话独占一个容器，避免每次命令执行都要 acquire/release。
+
+        Args:
+            conversation_id: 会话ID
+            user_id: 用户ID
+
+        Returns:
+            bool: 是否成功绑定
+        """
+        session = await self.get_or_create_session(conversation_id, user_id)
+
+        if session.is_terminated:
+            logger.warning(f"无法绑定容器：会话已终止 | conversation_id={conversation_id}")
+            return False
+
+        if session.has_bound_container:
+            logger.debug(f"会话已有绑定的容器 | conversation_id={conversation_id}")
+            return True
+
+        # 获取容器
+        container = await self.container_pool.acquire(conversation_id)
+        if container is None:
+            logger.error(f"无法获取容器 | conversation_id={conversation_id}")
+            return False
+
+        # 绑定到会话
+        session.bind_container(container.container_id, container.sandbox_instance)
+
+        # 设置执行器的沙箱实例
+        if container.sandbox_instance is not None:
+            executor = self.execution_service.executor
+            if hasattr(executor, 'set_sandbox'):
+                executor.set_sandbox(container.sandbox_instance)
+
+            # 创建工作目录
+            work_dir = str(session.workspace_path)
+            try:
+                await container.sandbox_instance.commands.run(f'mkdir -p {work_dir}')
+                logger.debug(f"在沙箱内创建工作目录: {work_dir}")
+            except Exception as e:
+                logger.warning(f"创建工作目录失败: {e}")
+
+            # 恢复工作区（如果需要）
+            if conversation_id not in self._restored_sessions and self._workspace_sync is not None:
+                try:
+                    restored = await self._workspace_sync.download_workspace(
+                        sandbox=container.sandbox_instance,
+                        conversation_id=conversation_id,
+                        workspace_path=work_dir,
+                    )
+                    if restored:
+                        logger.info(f"工作区已从 MinIO 恢复 | conversation_id={conversation_id}")
+                    self._restored_sessions.add(conversation_id)
+                except Exception as e:
+                    logger.warning(f"恢复工作区失败: {e}")
+
+        logger.info(f"容器已绑定到会话 | conversation_id={conversation_id}, container_id={container.container_id[:12]}")
+        return True
+
+    async def unbind_container_from_session(
+            self,
+            conversation_id: str,
+    ) -> None:
+        """任务结束时解除容器绑定
+
+        同步工作区到 MinIO，释放容器回池。
+
+        Args:
+            conversation_id: 会话ID
+        """
+        session = self._sessions.get(conversation_id)
+        if session is None:
+            return
+
+        if not session.has_bound_container:
+            logger.debug(f"会话没有绑定的容器 | conversation_id={conversation_id}")
+            return
+
+        # 同步工作区到 MinIO
+        if self._workspace_sync is not None and session.bound_sandbox is not None:
+            try:
+                work_dir = str(session.workspace_path)
+                success = await self._workspace_sync.upload_workspace(
+                    sandbox=session.bound_sandbox,
+                    conversation_id=conversation_id,
+                    workspace_path=work_dir,
+                )
+                if success:
+                    logger.info(f"工作区已同步到 MinIO | conversation_id={conversation_id}")
+            except Exception as e:
+                logger.warning(f"工作区同步失败: {e}")
+
+        # 清除执行器的沙箱引用
+        executor = self.execution_service.executor
+        if hasattr(executor, 'clear_sandbox'):
+            executor.clear_sandbox()
+
+        # 解除绑定并释放容器
+        container_id = session.unbind_container()
+        if container_id:
+            await self.container_pool.release(container_id)
+
+        # 清理恢复标记
+        self._restored_sessions.discard(conversation_id)
+
+        logger.info(f"容器已从会话解绑 | conversation_id={conversation_id}")
+
     async def execute_in_session(
             self,
             conversation_id: str,
@@ -166,6 +280,9 @@ class SandboxApplicationService:
             user_id: Optional[str] = None,
     ) -> ExecutionResult:
         """在会话中执行命令
+
+        如果会话已绑定容器，直接使用绑定的容器执行。
+        如果没有绑定，自动绑定容器（兼容旧调用方式）。
 
         Args:
             conversation_id: 会话ID
@@ -206,54 +323,24 @@ class SandboxApplicationService:
                 error=f"限流: {reason}",
             )
 
-        # 获取容器
-        container = await self.container_pool.acquire(conversation_id)
-        if container is None:
-            return ExecutionResult(
-                returncode=1,
-                error="无法获取执行容器",
-            )
+        # 检查是否有绑定的容器，如果没有则按需绑定
+        if not session.has_bound_container:
+            # 懒加载：首次使用沙箱时自动绑定，任务结束时由调用方清理
+            if not await self.bind_container_to_session(conversation_id, user_id):
+                return ExecutionResult(
+                    returncode=1,
+                    error="无法获取执行容器",
+                )
 
         started_at = datetime.now()
         usage_id = None
 
         try:
-            # 激活会话
-            session.activate(container.container_id)
-
-            # 将容器中的沙箱实例传递给执行器
-            if container.sandbox_instance is not None:
-                executor = self.execution_service.executor
-                if hasattr(executor, 'set_sandbox'):
-                    executor.set_sandbox(container.sandbox_instance)
-
-                # 确保工作目录在沙箱容器内存在
-                work_dir = str(session.workspace_path)
-                try:
-                    await container.sandbox_instance.commands.run(f'mkdir -p {work_dir}')
-                    logger.debug(f"在沙箱内创建工作目录: {work_dir}")
-                except Exception as e:
-                    logger.warning(f"创建工作目录失败: {e}")
-
-                # 首次执行时从 MinIO 恢复工作区（如果存在）
-                if (conversation_id not in self._restored_sessions and self._workspace_sync is not None):
-                    try:
-                        restored = await self._workspace_sync.download_workspace(
-                            sandbox=container.sandbox_instance,
-                            conversation_id=conversation_id,
-                            workspace_path=work_dir,
-                        )
-                        if restored:
-                            logger.info(f"工作区已从 MinIO 恢复 | conversation_id={conversation_id}")
-                        self._restored_sessions.add(conversation_id)
-                    except Exception as e:
-                        logger.warning(f"恢复工作区失败: {e}")
-
             # 记录容器使用
             async with async_session() as db_session:
                 usage_repo = ContainerUsageRepository(db_session)
                 usage_record = await usage_repo.create(
-                    container_id=container.container_id,
+                    container_id=session.bound_container_id,
                     conversation_id=conversation_id,
                     command=command[:1000] if command else None,
                     started_at=started_at,
@@ -299,7 +386,6 @@ class SandboxApplicationService:
 
         except Exception as e:
             logger.error(f"执行命令失败: {e}")
-
             # 记录失败
             if usage_id:
                 async with async_session() as db_session:
@@ -318,38 +404,17 @@ class SandboxApplicationService:
                 returncode=1,
                 error=str(e),
             )
-
-        finally:
-            # 清除执行器中的沙箱引用
-            executor = self.execution_service.executor
-            if hasattr(executor, 'clear_sandbox'):
-                executor.clear_sandbox()
-
-            # 释放容器
-            await self.container_pool.release(container.container_id)
-            session.deactivate()
+        # 注意：不在这里解绑容器，由调用方在任务结束时统一清理
 
     async def cleanup_session(self, conversation_id: str) -> None:
         """清理会话（同步工作区到 MinIO，释放容器）
 
+        这是 unbind_container_from_session 的别名，保持向后兼容。
+
         Args:
             conversation_id: 会话ID
         """
-        session = self._sessions.get(conversation_id)
-
-        # 同步工作区到 MinIO
-        if session and self._workspace_sync is not None:
-            await self._sync_workspace_to_minio(conversation_id, session)
-
-        # 释放容器
-        if session and session.container_id:
-            await self.container_pool.release(session.container_id)
-            session.deactivate()
-
-        # 清理恢复标记
-        self._restored_sessions.discard(conversation_id)
-
-        logger.info(f"会话已清理: {conversation_id}")
+        await self.unbind_container_from_session(conversation_id)
 
     async def _sync_workspace_to_minio(
             self,
@@ -420,6 +485,18 @@ class SandboxApplicationService:
 
         logger.info(f"会话已销毁: {conversation_id}")
 
+    def has_bound_container(self, conversation_id: str) -> bool:
+        """检查会话是否有绑定的容器
+
+        Args:
+            conversation_id: 会话ID
+
+        Returns:
+            bool: 是否有绑定的容器
+        """
+        session = self._sessions.get(conversation_id)
+        return session is not None and session.has_bound_container
+
     async def get_session_stats(self, conversation_id: str) -> Optional[Dict]:
         """获取会话统计信息
 
@@ -450,6 +527,8 @@ class SandboxApplicationService:
     ) -> bytes:
         """从沙箱会话中读取二进制文件
 
+        如果会话已绑定容器，直接使用绑定的容器读取。
+
         Args:
             conversation_id: 会话ID
             path: 文件路径
@@ -464,27 +543,33 @@ class SandboxApplicationService:
         if session.is_terminated:
             raise RuntimeError("沙箱会话已终止")
 
-        # 获取容器
+        # 使用执行器读取文件
+        from src.sandbox.infrastructure.executors.opensandbox_executor import OpenSandboxExecutor
+
+        executor = self.execution_service.executor
+        if not isinstance(executor, OpenSandboxExecutor):
+            raise RuntimeError("当前执行器不支持文件读取")
+
+        # 如果有绑定的容器，直接使用
+        if session.has_bound_container:
+            content = await executor.read_file_bytes(path)
+            return content
+
+        # 否则临时获取容器
         container = await self.container_pool.acquire(conversation_id)
         if container is None:
             raise RuntimeError("无法获取执行容器")
 
         try:
-            # 激活会话
             session.activate(container.container_id)
 
-            # 使用执行器读取文件
-            from src.sandbox.infrastructure.executors.opensandbox_executor import OpenSandboxExecutor
-
-            # 获取执行器实例（通过 execution_service）
-            executor = self.execution_service.executor
-            if not isinstance(executor, OpenSandboxExecutor):
-                raise RuntimeError("当前执行器不支持文件读取")
+            if container.sandbox_instance is not None:
+                executor.set_sandbox(container.sandbox_instance)
 
             content = await executor.read_file_bytes(path)
             return content
 
         finally:
-            # 释放容器
+            executor.clear_sandbox()
             await self.container_pool.release(container.container_id)
             session.deactivate()

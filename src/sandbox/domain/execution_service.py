@@ -21,17 +21,11 @@ class ExecutionDomainService:
     - 安全读写文件（验证 → 操作）
     """
 
-    def __init__(
-            self,
-            executor: "IExecutor",
-            security_validator: "ISecurityValidator",
-    ):
+    def __init__(self, executor: "IExecutor", security_validator: "ISecurityValidator", ):
         self.executor = executor
         self.security_validator = security_validator
 
-    async def execute_command_safely(
-            self, command: str, context: "ExecutionContext"
-    ) -> "ExecutionResult":
+    async def execute_command_safely(self, command: str, context: "ExecutionContext") -> "ExecutionResult":
         """安全执行命令
 
         流程：验证命令 → 执行命令
@@ -59,9 +53,7 @@ class ExecutionDomainService:
                 error=str(e),
             )
 
-    async def read_file_safely(
-            self, path: str, context: "ExecutionContext"
-    ) -> str:
+    async def read_file_safely(self, path: str, context: "ExecutionContext") -> str:
         """安全读取文件
 
         流程：验证路径 → 读取文件
@@ -72,9 +64,7 @@ class ExecutionDomainService:
         # 2. 读取文件
         return await self.executor.read_file(str(validated_path), context)
 
-    async def write_file_safely(
-            self, path: str, content: str, context: "ExecutionContext"
-    ) -> bool:
+    async def write_file_safely(self, path: str, content: str, context: "ExecutionContext") -> bool:
         """安全写入文件
 
         流程：验证路径 → 写入文件

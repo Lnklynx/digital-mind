@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 
 class SandboxSessionStatus(str, Enum):
@@ -26,6 +26,7 @@ class SandboxSession:
     - 跟踪沙箱使用情况
     - 管理工作区路径
     - 控制沙箱生命周期
+    - 管理任务级别的容器绑定
     """
     conversation_id: str
     user_id: Optional[str]
@@ -36,6 +37,9 @@ class SandboxSession:
     last_used_at: datetime = field(default_factory=datetime.now)
     execution_count: int = 0
     terminated_at: Optional[datetime] = None
+    # 任务级别的容器绑定
+    bound_container_id: Optional[str] = None
+    bound_sandbox: Any = None  # OpenSandbox 实例
 
     @property
     def is_active(self) -> bool:
@@ -48,6 +52,11 @@ class SandboxSession:
         return self.status == SandboxSessionStatus.TERMINATED
 
     @property
+    def has_bound_container(self) -> bool:
+        """是否有绑定的容器"""
+        return self.bound_container_id is not None
+
+    @property
     def age_hours(self) -> float:
         """会话年龄（小时）"""
         return (datetime.now() - self.created_at).total_seconds() / 3600
@@ -56,6 +65,29 @@ class SandboxSession:
     def idle_hours(self) -> float:
         """空闲时间（小时）"""
         return (datetime.now() - self.last_used_at).total_seconds() / 3600
+
+    def bind_container(self, container_id: str, sandbox_instance: Any) -> None:
+        """绑定容器到会话（任务开始时调用）
+
+        Args:
+            container_id: 容器ID
+            sandbox_instance: OpenSandbox 实例
+        """
+        self.bound_container_id = container_id
+        self.bound_sandbox = sandbox_instance
+        self.activate(container_id)
+
+    def unbind_container(self) -> Optional[str]:
+        """解除容器绑定（任务结束时调用）
+
+        Returns:
+            解绑的容器ID，用于释放回池
+        """
+        container_id = self.bound_container_id
+        self.bound_container_id = None
+        self.bound_sandbox = None
+        self.deactivate()
+        return container_id
 
     def activate(self, container_id: Optional[str] = None) -> None:
         """激活会话
@@ -78,6 +110,8 @@ class SandboxSession:
         self.status = SandboxSessionStatus.TERMINATED
         self.terminated_at = datetime.now()
         self.container_id = None
+        self.bound_container_id = None
+        self.bound_sandbox = None
 
     def increment_execution(self) -> None:
         """增加执行次数"""
