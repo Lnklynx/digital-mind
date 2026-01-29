@@ -5,13 +5,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    try:
-        from docker.models.containers import Container as DockerContainer
-    except ImportError:
-        DockerContainer = Any  # type: ignore
+from typing import Any
 
 
 class ContainerState(str, Enum):
@@ -31,9 +25,14 @@ class Container:
     - 管理容器生命周期
     - 跟踪容器使用状态
     - 判断容器是否应该退役
+
+    sandbox_instance 可以是：
+    - Docker 容器实例
+    - OpenSandbox Sandbox 实例
+    - 其他沙箱实现的实例
     """
     container_id: str
-    docker_container: "DockerContainer | None" = None
+    sandbox_instance: Any = None  # 通用沙箱实例，支持多种实现
     state: ContainerState = ContainerState.CREATING
     created_at: datetime = field(default_factory=datetime.now)
     last_used_at: datetime | None = None

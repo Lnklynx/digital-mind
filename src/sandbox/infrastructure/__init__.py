@@ -3,41 +3,34 @@
 基础设施层实现领域接口，处理具体的技术实现。
 
 子模块：
-- database: 仓储实现（容器、工作区）
-- validators: 验证器实现（命令、路径）
-- executors: 执行器实现（Docker、进程）
-- monitoring: 监控实现（资源监控）
-- audit: 审计实现（日志记录）
+- adapters: 外部服务适配器（OpenSandbox）
+- persistence: 数据库持久化（会话、使用记录、工作区元数据）
+- validators: 安全校验器
+- executors: 执行器实现
+- monitoring: 资源监控
+- workspace_sync: 工作区同步（MinIO）
 """
 
-# 持久化层
-from .persistence import (
-    DockerContainerRepository,
-    FileSystemWorkspaceRepository,
-)
+# 适配器
+from .adapters import OpenSandboxAdapter
 
 # 验证器
-from .validators import (
-    CommandValidator,
-    PathValidator,
-)
+from .validators import SecurityValidator
 
 # 监控
 from .monitoring import SystemResourceMonitor
 
-# 审计
-from .audit import AuditLogger, get_audit_logger
+# 工作区同步
+from .workspace_sync import WorkspaceSyncService, get_workspace_sync_service
 
 __all__ = [
-    # 持久化
-    "DockerContainerRepository",
-    "FileSystemWorkspaceRepository",
+    # 适配器
+    "OpenSandboxAdapter",
     # 验证器
-    "CommandValidator",
-    "PathValidator",
+    "SecurityValidator",
     # 监控
     "SystemResourceMonitor",
-    # 审计
-    "AuditLogger",
-    "get_audit_logger",
+    # 工作区同步
+    "WorkspaceSyncService",
+    "get_workspace_sync_service",
 ]

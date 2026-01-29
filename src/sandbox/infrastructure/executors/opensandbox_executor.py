@@ -5,10 +5,13 @@ OpenSandbox 执行器实现
 """
 
 import time
+from datetime import timedelta
 from typing import Optional
 
+from opensandbox import Sandbox
+from opensandbox.config import ConnectionConfig
+
 from src._shared.utils.logger import get_logger
-from src.sandbox.domain.ports import IExecutor
 from src.sandbox.domain.value_objects import ExecutionContext, ExecutionResult
 
 logger = get_logger(__name__)
@@ -17,15 +20,20 @@ logger = get_logger(__name__)
 class OpenSandboxExecutor:
     """OpenSandbox 执行器实现
 
-    使用 agent-sandbox SDK 实现 IExecutor 接口，提供安全的沙箱执行环境
+    使用 agent-sandbox SDK 实现 IExecutor 接口，提供安全的沙箱执行环境。
+
+    支持两种模式：
+    1. 自管理模式：执行器自己创建和管理沙箱（向后兼容）
+    2. 外部沙箱模式：使用外部传入的沙箱实例（推荐，与容器池配合使用）
     """
 
     def __init__(
-        self,
-        base_url: str,
-        api_key: Optional[str] = None,
-        image: str = "opensandbox/code-interpreter:v1.0.1",
-        timeout: int = 300,
+            self,
+            base_url: str,
+            api_key: Optional[str] = None,
+            image: str = "opensandbox/code-interpreter:v1.0.1",
+            timeout: int = 300,
+            entrypoint: Optional[list] = None,
     ):
         """初始化 OpenSandbox 执行器
 
@@ -34,15 +42,63 @@ class OpenSandboxExecutor:
             api_key: API 密钥（可选）
             image: 沙箱镜像
             timeout: 默认超时时间（秒）
+            entrypoint: 自定义 entrypoint（可选，默认根据镜像自动选择）
         """
         self.base_url = base_url
         self.api_key = api_key
         self.image = image
         self.timeout = timeout
-        self._client = None
-        self._sandbox = None
+        self.entrypoint = entrypoint
+        self._sandbox: Optional[Sandbox] = None
         self._sandbox_id: Optional[str] = None
         self._initialized = False
+        self._external_sandbox: Optional[Sandbox] = None  # 外部传入的沙箱
+
+    def set_sandbox(self, sandbox: Sandbox) -> None:
+        """设置外部沙箱实例
+
+        用于与容器池配合使用，执行器使用容器池提供的沙箱实例。
+
+        Args:
+            sandbox: OpenSandbox Sandbox 实例
+        """
+        self._external_sandbox = sandbox
+        logger.debug(f"设置外部沙箱: {sandbox.id[:12]}")
+
+    def clear_sandbox(self) -> None:
+        """清除外部沙箱实例
+
+        在容器释放时调用，确保下次执行使用新的沙箱。
+        """
+        self._external_sandbox = None
+
+    def _get_active_sandbox(self) -> Optional[Sandbox]:
+        """获取当前活动的沙箱实例
+
+        优先使用外部传入的沙箱，否则使用自管理的沙箱。
+        """
+        return self._external_sandbox or self._sandbox
+
+    def _get_entrypoint(self) -> Optional[list]:
+        """根据镜像类型获取 entrypoint"""
+        if self.entrypoint:
+            return self.entrypoint
+
+        # 根据镜像名称自动选择 entrypoint
+        image_lower = self.image.lower()
+        if "code-interpreter" in image_lower:
+            return ["/opt/opensandbox/code-interpreter.sh"]
+        elif "playwright" in image_lower:
+            # playwright 镜像使用默认 entrypoint
+            return None
+        elif "desktop" in image_lower:
+            # desktop 镜像使用默认 entrypoint
+            return None
+        elif "chrome" in image_lower:
+            return None
+        else:
+            # 其他镜像使用默认 entrypoint
+            return None
 
     async def initialize(self) -> None:
         """初始化沙箱连接"""
@@ -53,21 +109,6 @@ class OpenSandboxExecutor:
         try:
             logger.info(f"初始化 OpenSandbox 连接: {self.base_url}")
 
-            # 检查 SDK 是否可用
-            try:
-                from opensandbox import Sandbox
-                from opensandbox.config import ConnectionConfig
-                from datetime import timedelta
-            except ImportError as e:
-                logger.error(f"OpenSandbox SDK 未安装: {e}")
-                logger.error("请从源码安装: https://github.com/alibaba/OpenSandbox")
-                raise RuntimeError(
-                    "OpenSandbox SDK 未安装。请参考文档从源码安装：\n"
-                    "git clone https://github.com/alibaba/OpenSandbox.git\n"
-                    "cd OpenSandbox/sdks/python\n"
-                    "pip install -e ."
-                )
-
             # 创建连接配置
             config = ConnectionConfig(
                 domain=self.base_url,
@@ -76,31 +117,26 @@ class OpenSandboxExecutor:
             )
 
             # 创建沙箱实例
+            entrypoint = self._get_entrypoint()
+            logger.info(f"使用镜像: {self.image}, entrypoint: {entrypoint}")
+
+            create_kwargs = {
+                "connection_config": config,
+            }
+            if entrypoint:
+                create_kwargs["entrypoint"] = entrypoint
+
             self._sandbox = await Sandbox.create(
                 self.image,
-                connection_config=config,
-                entrypoint=["/opt/opensandbox/code-interpreter.sh"],
+                **create_kwargs,
             )
 
-            self._sandbox_id = self._sandbox.sandbox_id
+            self._sandbox_id = self._sandbox.id
             logger.info(f"沙箱创建成功: {self._sandbox_id}")
 
-            # 获取端点信息
+            # 获取端点信息（用于日志）
             endpoint = await self._sandbox.get_endpoint(8080)
             logger.info(f"沙箱端点: {endpoint.endpoint}")
-
-            # 创建 AIO 客户端
-            try:
-                from agent_sandbox import Sandbox as AioSandboxClient
-
-                self._client = AioSandboxClient(
-                    base_url=f"http://{endpoint.endpoint}",
-                    api_key=self.api_key,
-                )
-                logger.info("AIO 客户端创建成功")
-            except ImportError:
-                logger.warning("agent-sandbox 未安装，将使用基础 SDK")
-                self._client = None
 
             self._initialized = True
             logger.info("✅ OpenSandbox 执行器初始化成功")
@@ -110,9 +146,9 @@ class OpenSandboxExecutor:
             raise RuntimeError(f"OpenSandbox 执行器初始化失败: {e}")
 
     async def execute(
-        self,
-        command: str,
-        context: ExecutionContext,
+            self,
+            command: str,
+            context: ExecutionContext,
     ) -> ExecutionResult:
         """执行命令
 
@@ -123,36 +159,96 @@ class OpenSandboxExecutor:
         Returns:
             ExecutionResult: 执行结果
         """
-        if not self._initialized:
-            await self.initialize()
+        # 获取活动的沙箱实例
+        sandbox = self._get_active_sandbox()
+
+        # 如果没有外部沙箱且未初始化，则自动初始化（向后兼容）
+        if sandbox is None:
+            if not self._initialized:
+                await self.initialize()
+            sandbox = self._sandbox
+
+        if sandbox is None:
+            return ExecutionResult(
+                returncode=1,
+                error="没有可用的沙箱实例",
+            )
 
         try:
             start_time = time.time()
 
-            if self._client:
-                # 使用 AIO 客户端执行
-                result = self._client.shell.exec_command(
-                    command=command,
-                    timeout=context.timeout,
-                    work_dir=context.work_dir,
-                )
+            # 使用 opensandbox SDK 的原生 API 执行命令
+            from opensandbox.models.execd import RunCommandOpts
 
-                execution_time = time.time() - start_time
+            opts = RunCommandOpts(
+                working_directory=context.work_dir if context.work_dir else None,
+            )
 
-                return ExecutionResult(
-                    stdout=result.stdout or "",
-                    stderr=result.stderr or "",
-                    returncode=result.exit_code,
-                    execution_time=execution_time,
-                )
-            else:
-                # 使用基础 SDK 执行（通过 execd）
-                # 这里需要实现基础 SDK 的命令执行逻辑
-                logger.warning("使用基础 SDK 执行命令（功能受限）")
-                return ExecutionResult(
-                    returncode=1,
-                    error="agent-sandbox 未安装，无法执行命令",
-                )
+            logger.debug(f"执行命令: {command[:200]}...")
+
+            result = await sandbox.commands.run(
+                command,
+                opts=opts,
+            )
+
+            execution_time = time.time() - start_time
+
+            # 调试日志：打印完整的 result 对象
+            logger.info(f"[DEBUG] OpenSandbox 执行结果: {result}")
+
+            # 提取 stdout 和 stderr
+            # OpenSandbox SDK 返回的 logs.stdout/stderr 是 LogMessage 对象列表
+            stdout = ""
+            stderr = ""
+
+            if result.logs and result.logs.stdout:
+                stdout_parts = []
+                for msg in result.logs.stdout:
+                    # LogMessage 可能有 text 或 line 属性
+                    if hasattr(msg, 'text') and msg.text:
+                        stdout_parts.append(msg.text)
+                    elif hasattr(msg, 'line') and msg.line:
+                        stdout_parts.append(msg.line)
+                    elif isinstance(msg, str):
+                        stdout_parts.append(msg)
+                    else:
+                        # 尝试直接转换为字符串
+                        stdout_parts.append(str(msg))
+                stdout = "\n".join(stdout_parts)
+
+            if result.logs and result.logs.stderr:
+                stderr_parts = []
+                for msg in result.logs.stderr:
+                    if hasattr(msg, 'text') and msg.text:
+                        stderr_parts.append(msg.text)
+                    elif hasattr(msg, 'line') and msg.line:
+                        stderr_parts.append(msg.line)
+                    elif isinstance(msg, str):
+                        stderr_parts.append(msg)
+                    else:
+                        stderr_parts.append(str(msg))
+                stderr = "\n".join(stderr_parts)
+
+            # 判断是否成功（如果有 error 则失败）
+            return_code = 1 if result.error else 0
+
+            # 提取错误信息（兼容不同版本的 SDK）
+            error_message = None
+            if result.error:
+                if hasattr(result.error, 'message'):
+                    error_message = result.error.message
+                elif hasattr(result.error, 'evalue'):
+                    error_message = result.error.evalue
+                else:
+                    error_message = str(result.error)
+
+            return ExecutionResult(
+                stdout=stdout,
+                stderr=stderr,
+                returncode=return_code,
+                execution_time=execution_time,
+                error=error_message,
+            )
 
         except Exception as e:
             logger.error(f"命令执行失败: {e}")
@@ -162,9 +258,9 @@ class OpenSandboxExecutor:
             )
 
     async def read_file(
-        self,
-        path: str,
-        context: ExecutionContext,
+            self,
+            path: str,
+            context: ExecutionContext,
     ) -> str:
         """读取文件
 
@@ -175,25 +271,54 @@ class OpenSandboxExecutor:
         Returns:
             str: 文件内容
         """
-        if not self._initialized:
-            await self.initialize()
+        sandbox = self._get_active_sandbox()
+        if sandbox is None:
+            if not self._initialized:
+                await self.initialize()
+            sandbox = self._sandbox
+
+        if sandbox is None:
+            raise RuntimeError("没有可用的沙箱实例")
 
         try:
-            if self._client:
-                content = self._client.file.read_file(file=path)
-                return content
-            else:
-                raise RuntimeError("agent-sandbox 未安装，无法读取文件")
+            content = await sandbox.files.read(path)
+            return content
 
         except Exception as e:
             logger.error(f"读取文件失败: {e}")
             raise RuntimeError(f"读取文件失败: {e}")
 
+    async def read_file_bytes(self, path: str) -> bytes:
+        """读取二进制文件
+
+        Args:
+            path: 文件路径
+
+        Returns:
+            bytes: 文件内容
+        """
+        sandbox = self._get_active_sandbox()
+        if sandbox is None:
+            if not self._initialized:
+                await self.initialize()
+            sandbox = self._sandbox
+
+        if sandbox is None:
+            raise RuntimeError("没有可用的沙箱实例")
+
+        try:
+            content = await sandbox.files.read_bytes(path)
+            return content
+
+        except Exception as e:
+            logger.error(f"读取二进制文件失败: {e}")
+            raise RuntimeError(f"读取二进制文件失败: {e}")
+
     async def write_file(
-        self,
-        path: str,
-        content: str,
-        context: ExecutionContext,
+            self,
+            path: str,
+            content: str,
+            context: ExecutionContext,
     ) -> bool:
         """写入文件
 
@@ -205,15 +330,18 @@ class OpenSandboxExecutor:
         Returns:
             bool: 是否成功
         """
-        if not self._initialized:
-            await self.initialize()
+        sandbox = self._get_active_sandbox()
+        if sandbox is None:
+            if not self._initialized:
+                await self.initialize()
+            sandbox = self._sandbox
+
+        if sandbox is None:
+            raise RuntimeError("没有可用的沙箱实例")
 
         try:
-            if self._client:
-                self._client.file.write_file(file=path, content=content)
-                return True
-            else:
-                raise RuntimeError("agent-sandbox 未安装，无法写入文件")
+            await sandbox.files.write(path, content)
+            return True
 
         except Exception as e:
             logger.error(f"写入文件失败: {e}")
@@ -233,7 +361,6 @@ class OpenSandboxExecutor:
         except Exception as e:
             logger.error(f"清理沙箱失败: {e}")
         finally:
-            self._client = None
             self._sandbox = None
             self._sandbox_id = None
             self._initialized = False
@@ -250,18 +377,10 @@ class OpenSandboxExecutor:
             return False
 
         try:
-            if self._client:
-                # 执行简单命令测试
-                result = self._client.shell.exec_command(
-                    command="echo 'health'",
-                    timeout=5,
-                )
-                return result.exit_code == 0
-            else:
-                # 检查沙箱是否存在
-                return self._sandbox is not None
+            # 使用 opensandbox SDK 的健康检查
+            is_healthy = await self._sandbox.is_healthy()
+            return is_healthy
 
         except Exception as e:
             logger.error(f"健康检查失败: {e}")
             return False
-

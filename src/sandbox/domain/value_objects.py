@@ -7,7 +7,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional, Dict, Any
+from typing import Optional, Dict
 
 
 class SandboxMode(str, Enum):
@@ -18,27 +18,16 @@ class SandboxMode(str, Enum):
 
 class SandboxLevel(str, Enum):
     """沙箱隔离级别"""
-    NONE = "none"      # 无沙箱（仅验证）- 仅客户端
-    BASIC = "basic"    # 进程级隔离
+    NONE = "none"  # 无沙箱（仅验证）- 仅客户端
+    BASIC = "basic"  # 进程级隔离
     STANDARD = "standard"  # Docker容器隔离
     STRICT = "strict"  # Docker + 额外安全特性
 
 
 class ExecutorType(str, Enum):
     """执行器类型"""
-    DOCKER = "docker"           # 原生 Docker 实现
-    OPENSANDBOX = "opensandbox" # OpenSandbox 实现
-    MOCK = "mock"               # Mock 实现（测试用）
-
-
-class ContainerState(str, Enum):
-    """容器生命周期状态"""
-    CREATING = "creating"
-    READY = "ready"
-    IN_USE = "in_use"
-    UNHEALTHY = "unhealthy"
-    STOPPING = "stopping"
-    STOPPED = "stopped"
+    OPENSANDBOX = "opensandbox"  # OpenSandbox 实现
+    # LOCAL_SHELL = "local_shell"  # 预留：本地直接执行（类似 Claude Code）
 
 
 @dataclass(frozen=True)
@@ -89,7 +78,7 @@ class ResourceLimits:
 
     定义系统资源的上限
     """
-    max_cpu_percent: float = 80.0
+    max_cpu_percent: float = 95.0
     max_memory_percent: float = 85.0
     min_memory_available_mb: float = 512.0
     max_disk_percent: float = 90.0

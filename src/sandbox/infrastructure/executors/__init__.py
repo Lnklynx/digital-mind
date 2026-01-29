@@ -6,10 +6,8 @@
 
 from src.sandbox.infrastructure.executors.factory import ExecutorFactory
 from src.sandbox.infrastructure.executors.opensandbox_executor import OpenSandboxExecutor
-from src.sandbox.infrastructure.executors.mock_executor import MockExecutor
 
 __all__ = [
     "ExecutorFactory",
     "OpenSandboxExecutor",
-    "MockExecutor",
 ]

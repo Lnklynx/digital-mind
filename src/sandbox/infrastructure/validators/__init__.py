@@ -1,11 +1,17 @@
 """
-验证器基础设施实现
+安全校验器
 """
 
-from .validators_impl import CommandValidator, PathValidator, ValidationError
+from .security_validator import SecurityValidator, ValidationError
+
+# 向后兼容别名
+CommandValidator = SecurityValidator
+PathValidator = SecurityValidator
 
 __all__ = [
+    "SecurityValidator",
+    "ValidationError",
+    # 向后兼容
     "CommandValidator",
     "PathValidator",
-    "ValidationError",
 ]

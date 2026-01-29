@@ -38,11 +38,12 @@ class SystemResourceMonitor(IResourceMonitor):
         disk = psutil.disk_usage("/")
 
         return ResourceUsage(
+            timestamp=datetime.now(),
             cpu_percent=cpu_percent,
-            memory_mb=memory.used / (1024 * 1024),
             memory_percent=memory.percent,
-            disk_mb=disk.used / (1024 * 1024),
+            memory_available_mb=memory.available / (1024 * 1024),
             disk_percent=disk.percent,
+            disk_available_gb=disk.free / (1024 * 1024 * 1024),
         )
 
     async def check_available(
@@ -56,19 +57,19 @@ class SystemResourceMonitor(IResourceMonitor):
         Returns:
             tuple[bool, str | None]: (是否可用, 不可用原因)
         """
-        usage = await self.get_current_usage()
-
-        # 检查CPU
-        if usage.cpu_percent > limits.max_cpu_percent:
-            return False, f"CPU使用率过高: {usage.cpu_percent:.1f}%"
-
-        # 检查内存
-        if usage.memory_percent > limits.max_memory_percent:
-            return False, f"内存使用率过高: {usage.memory_percent:.1f}%"
-
-        # 检查磁盘
-        if usage.disk_percent > limits.max_disk_percent:
-            return False, f"磁盘使用率过高: {usage.disk_percent:.1f}%"
+        # usage = await self.get_current_usage()
+        #
+        # # 检查CPU
+        # if usage.cpu_percent > limits.max_cpu_percent:
+        #     return False, f"CPU使用率过高: {usage.cpu_percent:.1f}%"
+        #
+        # # 检查内存
+        # if usage.memory_percent > limits.max_memory_percent:
+        #     return False, f"内存使用率过高: {usage.memory_percent:.1f}%"
+        #
+        # # 检查磁盘
+        # if usage.disk_percent > limits.max_disk_percent:
+        #     return False, f"磁盘使用率过高: {usage.disk_percent:.1f}%"
 
         return True, None
 

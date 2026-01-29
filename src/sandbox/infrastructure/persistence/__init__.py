@@ -1,12 +1,14 @@
-"""持久化层实现
+"""数据库持久化
 
-实现领域层定义的仓储接口。
+会话和使用记录的数据库存储。
 """
 
-from .container_repo import DockerContainerRepository
-from .workspace_repo import FileSystemWorkspaceRepository
+from .session_repo import SessionRepository
+from .workspace_metadata_repo import WorkspaceMetadataRepository
+from .container_usage_repo import ContainerUsageRepository
 
 __all__ = [
-    "DockerContainerRepository",
-    "FileSystemWorkspaceRepository",
+    "SessionRepository",
+    "WorkspaceMetadataRepository",
+    "ContainerUsageRepository",
 ]

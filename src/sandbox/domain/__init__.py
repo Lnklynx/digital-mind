@@ -13,6 +13,7 @@
 from .container import Container, ContainerState
 from .workspace import Workspace
 from .execution_session import ExecutionSession
+from .sandbox_instance import SandboxSession, SandboxSessionStatus
 
 # 值对象
 from .value_objects import (
@@ -28,9 +29,8 @@ from .value_objects import (
 )
 
 # 领域服务
-from .container_pool_service import ContainerPoolDomainService
-from .workspace_service import WorkspaceManagementDomainService
 from .execution_service import ExecutionDomainService
+from .container_pool_domain_service import ContainerPoolDomainService
 
 # 领域事件
 from .events import (
@@ -57,9 +57,9 @@ from .repositories import (
 # 端口定义
 from .ports import (
     IExecutor,
-    ICommandValidator,
-    IPathValidator,
-    IAuditLogger,
+    ISecurityValidator,
+    ICommandValidator,  # 向后兼容
+    IPathValidator,  # 向后兼容
 )
 
 __all__ = [
@@ -68,6 +68,8 @@ __all__ = [
     "ContainerState",
     "Workspace",
     "ExecutionSession",
+    "SandboxSession",
+    "SandboxSessionStatus",
     # 值对象
     "SandboxMode",
     "SandboxLevel",
@@ -80,7 +82,6 @@ __all__ = [
     "DomainValidationError",
     # 领域服务
     "ContainerPoolDomainService",
-    "WorkspaceManagementDomainService",
     "ExecutionDomainService",
     # 领域事件
     "DomainEvent",
@@ -100,7 +101,7 @@ __all__ = [
     "IResourceMonitor",
     # 端口定义
     "IExecutor",
+    "ISecurityValidator",
     "ICommandValidator",
     "IPathValidator",
-    "IAuditLogger",
 ]
