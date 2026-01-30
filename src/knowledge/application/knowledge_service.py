@@ -26,7 +26,7 @@ class KnowledgeBaseService:
     ):
         from ..infrastructure.persistence import kb_repo as global_kb_repo, doc_repo as global_doc_repo
         from ..infrastructure.engine.pipeline import ingestion_pipeline
-        
+
         self.kb_repo = kb_repo or global_kb_repo
         self.doc_repo = doc_repo or global_doc_repo
         self.pipeline = pipeline or ingestion_pipeline
@@ -218,9 +218,9 @@ def create_kb_service(db: AsyncSession | None = None, vector_store=None) -> Know
     """工厂函数：创建 KnowledgeBaseService 实例（保持向后兼容）"""
     if db is None:
         return kb_service
-    
+
     from ..infrastructure.persistence import KnowledgeBaseRepo, DocumentRepo
     kb_repo = KnowledgeBaseRepo(db)
     doc_repo = DocumentRepo(db)
-    pipeline = IngestionPipeline(vector_store=vector_store) if vector_store else ingestion_pipeline
+    pipeline = IngestionPipeline() if vector_store else ingestion_pipeline
     return KnowledgeBaseService(kb_repo=kb_repo, doc_repo=doc_repo, pipeline=pipeline)

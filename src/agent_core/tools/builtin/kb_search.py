@@ -1,7 +1,8 @@
 """知识库检索工具"""
-from ..core.tool import Tool
-from ..context import ToolExecutionContext, ToolResult
 from src._shared.utils.logger import get_logger
+from src.knowledge.infrastructure.engine.retriever import base_retrieval_service
+from ..context import ToolExecutionContext, ToolResult
+from ..core.tool import Tool
 
 logger = get_logger(__name__)
 
@@ -49,7 +50,6 @@ Features:
             ctx: ToolExecutionContext | None = None,
             **kwargs
     ) -> ToolResult:
-        from src.knowledge.infrastructure.engine.retriever import get_retrieval_service
 
         # 从 context 获取检索范围
         search_scope = (ctx.search_scope if ctx else None) or {}
@@ -58,17 +58,16 @@ Features:
         logger.info(f"[KnowledgeSearchTool] query='{query}' mode={mode} search_scope={search_scope}")
 
         try:
-            retrieval_service = get_retrieval_service()
 
             # 根据 mode 选择正确的 ID 列表
             if mode == "documents":
                 doc_ids = search_scope.get("document_ids", [])
-                results = await retrieval_service.search(query=query, doc_ids=doc_ids, top_k=top_k)
+                results = await base_retrieval_service.search(query=query, doc_ids=doc_ids, top_k=top_k)
             elif mode == "knowledge_base":
                 kb_ids = search_scope.get("kb_ids", [])
-                results = await retrieval_service.search(query=query, kb_ids=kb_ids, top_k=top_k)
+                results = await base_retrieval_service.search(query=query, kb_ids=kb_ids, top_k=top_k)
             else:  # auto / all / 其他
-                results = await retrieval_service.search(query=query, top_k=top_k)
+                results = await base_retrieval_service.search(query=query, top_k=top_k)
 
             formatted = [
                 {

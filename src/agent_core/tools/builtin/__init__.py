@@ -1,5 +1,4 @@
 """内置工具模块"""
-from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
 from .ask_user import AskUserTool
 from .context_retrieve import ContextRetrieveTool
 from .kb_search import KnowledgeBaseSearchTool
@@ -27,7 +26,7 @@ TOOL_NAME_MAP = {
     "ask_user": AskUserTool,
     "context_retrieve": ContextRetrieveTool,
     "kb_search": KnowledgeBaseSearchTool,
-    "save_to_kb": SaveToKnowledgeBaseTool,
+    # "save_to_kb": SaveToKnowledgeBaseTool,
     # "web_search": WebSearchTool,
     # "url_fetch": UrlFetchTool,
     "browser_use": BrowserUseTool,

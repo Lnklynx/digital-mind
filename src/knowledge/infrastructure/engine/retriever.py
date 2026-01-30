@@ -174,4 +174,4 @@ class KnowledgeRetrievalService:
 
 
 # 全局唯一实例
-kb_retrieval_service: KnowledgeRetrievalService()
+base_retrieval_service = KnowledgeRetrievalService()
