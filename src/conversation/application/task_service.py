@@ -20,7 +20,7 @@ from src.conversation.domain import (
     TaskExtra,
     TaskStatus,
 )
-from src._infrastructure.event import EventType, TaskEvent, TaskStatusData, event_bus
+from src._infrastructure.event import EventType, TaskEvent, TaskStatusData, UserInputRequestData, event_bus
 
 logger = get_logger(__name__)
 
@@ -282,6 +282,22 @@ class TaskApplicationService:
         # 2. 更新状态
         if not await self._repository.update_status(task_id, TaskStatus.WAITING_USER):
             return False
+
+        # 3. 发送用户输入请求事件
+        conversation_id = state.get("conversation_id")
+        if conversation_id:
+            await event_bus.emit(
+                TaskEvent(
+                    task_id=task_id,
+                    conversation_id=conversation_id,
+                    event_type=EventType.CONTENT_USER_INPUT_REQUESTED,
+                    data=UserInputRequestData(
+                        question=pending_input.get("prompt", ""),
+                        tool_call_id=pending_input.get("context", {}).get("tool_call_id", ""),
+                        timeout=pending_input.get("timeout", 3600),
+                    ),
+                )
+            )
 
         logger.info(f"任务暂停等待用户输入 | task_id: {task_id}")
         return True

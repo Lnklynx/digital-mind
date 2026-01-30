@@ -373,7 +373,7 @@ class AgentExecutor:
                     tool_call_id=tool_call_id,
                 )
 
-                result = await tool.execute(ctx=ctx, **tool_args)
+                result = await tool.execute(ctx=ctx, _tool_call_id=tool_call_id, **tool_args)
                 # 提取输出和元数据
                 output = result.output or ""
                 if result.pending_user_input:

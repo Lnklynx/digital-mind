@@ -43,7 +43,7 @@ class AskUserTool(Tool):
     ) -> ToolResult:
         logger.info(f"[AskUserTool] 请求用户输入 | question: {question[:100]}...")
         return ToolResult(
-            output="等待用户输入...",
+            output=question,  # 返回问题内容，而不是"等待用户输入..."
             pending_user_input=PendingUserInput(
                 tool_call_id=_tool_call_id,
                 question=question,

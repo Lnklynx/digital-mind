@@ -137,8 +137,12 @@ class ChatOrchestrator:
             conversation_id = task.conversation_id
             agent_id = task.extra.agent_id
 
-            # 2. 获取pending_user_input信息
-            pending_data = task.extra.pending_user_input
+            # 2. 获取pending_user_input信息（从paused_state中读取）
+            paused_state = task.extra.paused_state if hasattr(task.extra, 'paused_state') else task.extra.get('paused_state')
+            if not paused_state:
+                raise ValueError("找不到paused_state信息")
+
+            pending_data = paused_state.get("pending_user_input")
             if not pending_data:
                 raise ValueError("找不到pending_user_input信息")
 
