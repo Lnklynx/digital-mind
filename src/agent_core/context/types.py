@@ -14,31 +14,31 @@ class ContextTier(str, Enum):
 # 不同工具使用不同的压缩阈值和摘要策略
 # 参考 Claude 的配置，放宽阈值以保留更多原始信息
 TOOL_COMPRESSION_CONFIG: dict[str, dict] = {
-    "web_fetch": {
+    "fetch_url": {
         "threshold": 2000,  # 从 800 调整
         "prompt": "提取网页核心内容，保留标题、关键段落和重要链接",
         "max_summary": 800,  # 从 400 调整
         "preserve_errors": True,
     },
-    "code_execution": {
+    "execute_code": {
         "threshold": 1500,  # 从 500 调整
         "prompt": "总结执行结果，保留输出值、错误信息、变量状态",
         "max_summary": 600,  # 从 300 调整
         "preserve_errors": True,
     },
-    "kb_search": {
+    "search_kb": {
         "threshold": 3000,  # 从 1500 调整
         "prompt": "总结检索结果，保留相关度最高的条目和关键信息",
         "max_summary": 1000,  # 从 500 调整
         "preserve_errors": False,
     },
-    "shell_execution": {
+    "execute_shell": {
         "threshold": 1500,  # 从 600 调整
         "prompt": "总结命令输出，保留关键状态、返回值和错误信息",
         "max_summary": 600,  # 从 300 调整
         "preserve_errors": True,
     },
-    "web_search": {
+    "search_web": {
         "threshold": 2500,  # 从 1000 调整
         "prompt": "总结搜索结果，保留最相关的条目标题和摘要",
         "max_summary": 800,  # 从 400 调整
@@ -126,8 +126,8 @@ class WarmContent(BaseModel):
         if not source_tool:
             return None
         tool_source_map = {
-            "web_fetch": "web",
-            "web_search": "web",
+            "fetch_url": "web",
+            "search_web": "web",
             "file_read": "file",
             "shell": "shell",
             "python": "shell",
@@ -169,7 +169,7 @@ class WarmContent(BaseModel):
             if ext in ext_format_map:
                 return ext_format_map[ext]
 
-        if source_tool in ("web_fetch", "web_search"):
+        if source_tool in ("fetch_url", "search_web"):
             sample = content[:500].lower()
             if "<html" in sample or "<!doctype" in sample:
                 return "HTML"

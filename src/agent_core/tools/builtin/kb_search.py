@@ -10,7 +10,7 @@ logger = get_logger(__name__)
 class KnowledgeBaseSearchTool(Tool):
     """知识库检索工具（根据 scope 自动选择检索范围）"""
 
-    name = "kb_search"
+    name = "search_kb"
     description = """Search for relevant information in the knowledge base or documents.
 
 Use cases:

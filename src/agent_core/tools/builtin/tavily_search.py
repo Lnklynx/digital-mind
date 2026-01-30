@@ -146,7 +146,7 @@ class TavilySearchTool(Tool):
     专注于获取问题的答案和深度内容，而非链接列表。
     """
 
-    name = "tavily_search"
+    name = "search_tavily"
     description = """Search the internet and get AI-generated answers with full content using Tavily.
 
 This tool is optimized for LLM agents and returns integrated answers and complete content, not just link lists.
@@ -166,8 +166,8 @@ Features:
 - Domain filtering
 
 DO NOT use this tool for:
-- Finding website links (use web_search instead)
-- Getting a list of resources (use web_search instead)
+- Finding website links (use search_web instead)
+- Getting a list of resources (use search_web instead)
 
 This tool uses Tavily API which costs 1-2 API credits per search."""
 
@@ -231,16 +231,16 @@ This tool uses Tavily API which costs 1-2 API credits per search."""
             "Tavily 搜索不可用: 未配置 TAVILY_API_KEY\n\n"
             "请设置环境变量: export TAVILY_API_KEY='your-api-key'\n"
             "或使用其他搜索工具：\n"
-            "- web_search: 传统搜索\n"
-            "- exa_search: 神经搜索\n"
-            "- you_search: 统一搜索"
+            "- search_web: 传统搜索\n"
+            "- search_exa: 神经搜索\n"
+            "- search_you: 统一搜索"
         )
 
     def _format_error_message(self, error: Exception) -> str:
         """格式化错误消息"""
         return (
             f"搜索失败: {str(error)}\n\n"
-            f"提示: 如果 Tavily 不可用，可以使用 web_search 工具进行传统搜索"
+            f"提示: 如果 Tavily 不可用，可以使用 search_web 工具进行传统搜索"
         )
 
     async def execute(

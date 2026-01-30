@@ -230,7 +230,7 @@ class ExaSearchTool(Tool):
     使用 Exa 的神经搜索技术，返回高质量的搜索结果和完整内容。
     """
 
-    name = "exa_search"
+    name = "search_exa"
     description = """Search the internet using Exa's neural search technology and get high-quality results with full content.
 
 This tool uses embeddings-based search to find the most relevant results and returns complete webpage content.
@@ -251,8 +251,8 @@ Features:
 - Subpage crawling
 
 DO NOT use this tool for:
-- Finding website links only (use web_search instead)
-- Simple keyword searches (use web_search instead)
+- Finding website links only (use search_web instead)
+- Simple keyword searches (use search_web instead)
 
 This tool uses Exa API which has usage-based pricing."""
 
@@ -312,19 +312,19 @@ This tool uses Exa API which has usage-based pricing."""
     def _format_unavailable_message(self) -> str:
         """格式化不可用消息"""
         return (
-            "exa_search 不可用: 未配置 API Key\n\n"
+            "search_exa 不可用: 未配置 API Key\n\n"
             "请设置环境变量: export EXA_API_KEY='your-api-key'\n"
             "或使用其他搜索工具：\n"
-            "- web_search: 传统搜索\n"
-            "- tavily_search: AI 答案搜索\n"
-            "- you_search: 统一搜索"
+            "- search_web: 传统搜索\n"
+            "- search_tavily: AI 答案搜索\n"
+            "- search_you: 统一搜索"
         )
 
     def _format_error_message(self, error: Exception) -> str:
         """格式化错误消息"""
         return (
             f"搜索失败: {str(error)}\n\n"
-            f"提示: 如果 Exa 不可用，可以使用 web_search 或 tavily_search 工具"
+            f"提示: 如果 Exa 不可用，可以使用 search_web 或 search_tavily 工具"
         )
 
     async def execute(

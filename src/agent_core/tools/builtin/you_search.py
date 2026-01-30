@@ -176,7 +176,7 @@ class YouSearchTool(Tool):
     提供 LLM 优化的搜索结果，自动返回 web 和 news 结果，支持实时爬取完整内容。
     """
 
-    name = "you_search"
+    name = "search_you"
     description = """Search the internet using You.com's unified search API and get LLM-ready results from both web and news sources.
 
 This tool automatically returns both web pages and news articles relevant to your query, with query-relevant text snippets.
@@ -196,9 +196,9 @@ Features:
 - Content moderation (safesearch)
 
 DO NOT use this tool for:
-- Getting AI-generated answers (use tavily_search instead)
-- Academic research with categories (use exa_search instead)
-- Simple link lists without snippets (use web_search instead)
+- Getting AI-generated answers (use search_tavily instead)
+- Academic research with categories (use search_exa instead)
+- Simple link lists without snippets (use search_web instead)
 
 This tool uses You.com API which requires an API key."""
 
@@ -259,9 +259,9 @@ This tool uses You.com API which requires an API key."""
             "You.com 搜索不可用: 未配置 YOU_API_KEY\n\n"
             "请设置环境变量: export YOU_API_KEY='your-api-key'\n"
             "或使用其他搜索工具：\n"
-            "- web_search: 免费的传统搜索\n"
-            "- tavily_search: AI 答案搜索\n"
-            "- exa_search: 神经搜索"
+            "- search_web: 免费的传统搜索\n"
+            "- search_tavily: AI 答案搜索\n"
+            "- search_exa: 神经搜索"
         )
 
     def _format_error_message(self, error: Exception) -> str:
@@ -269,9 +269,9 @@ This tool uses You.com API which requires an API key."""
         return (
             f"搜索失败: {str(error)}\n\n"
             f"提示: 如果 You.com 不可用，可以使用其他搜索工具：\n"
-            f"- web_search: 免费的传统搜索\n"
-            f"- tavily_search: AI 答案搜索\n"
-            f"- exa_search: 神经搜索"
+            f"- search_web: 免费的传统搜索\n"
+            f"- search_tavily: AI 答案搜索\n"
+            f"- search_exa: 神经搜索"
         )
 
     async def execute(

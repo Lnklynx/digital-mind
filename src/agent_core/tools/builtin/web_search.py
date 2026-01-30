@@ -1,166 +1,399 @@
+"""
+Web Search Tool - 传统网页搜索工具
+
+返回搜索结果列表（标题、URL、摘要），专注于快速获取链接列表。
+"""
+
 import os
-from abc import ABC, abstractmethod
-from typing import List, Dict, Optional
-from enum import Enum
+import time
+from typing import Optional, List, Dict, Any
 
 import httpx
 
 from ..core.tool import Tool
 from ..context import ToolResult
-from src._shared.utils.logger import get_logger
-
-logger = get_logger(__name__)
-
-
-class SearchEngine(str, Enum):
-    """支持的搜索引擎"""
-    SEARXNG = "searxng"
-
-
-class BaseSearchProvider(ABC):
-    """搜索引擎基础接口"""
-
-    def __init__(self, timeout: float = 3.0):
-        self.timeout = timeout
-
-    @abstractmethod
-    async def search(self, query: str, num_results: int) -> List[Dict[str, str]]:
-        """执行搜索，返回标准化结果"""
-        pass
+from .search_common import (
+    BaseSearchProvider,
+    SearchResult,
+    SearchResponse,
+    ProviderStatus,
+    SimpleCache,
+    ContentProcessor,
+    logger,
+)
 
 
-class SearXNGProvider(BaseSearchProvider):
-    """SearXNG 公共实例实现"""
+# ============================================================================
+# SerpAPI Provider
+# ============================================================================
 
-    # 多个稳定的公共实例作为备用
-    DEFAULT_INSTANCES = [
-        "https://searx.be",
-        "https://search.bus-hit.me",
-        "https://searx.tiekoetter.com",
-        "https://search.sapti.me",
+class SerpAPIProvider(BaseSearchProvider):
+    """SerpAPI 搜索引擎实现 - 支持多个搜索引擎的商业 API"""
+
+    API_URL = "https://serpapi.com/search"
+
+    # 支持的搜索引擎
+    SUPPORTED_ENGINES = [
+        "google", "bing", "yahoo", "duckduckgo", "baidu",
+        "yandex", "naver", "google_scholar", "google_news"
     ]
 
-    def __init__(self, instance_url: Optional[str] = None, timeout: float = 3.0):
-        super().__init__(timeout)
-        custom_url = instance_url or os.getenv("SEARXNG_URL")
-        if custom_url:
-            self.instances = [custom_url]
-        else:
-            self.instances = self.DEFAULT_INSTANCES
+    def __init__(
+            self,
+            api_key: Optional[str] = None,
+            engine: str = "google",
+            priority: int = 1,
+            timeout: float = 5.0
+    ):
+        super().__init__(name="serpapi", priority=priority, timeout=timeout)
+        self.api_key = api_key or os.getenv("SERPAPI_KEY")
+        self.engine = engine if engine in self.SUPPORTED_ENGINES else "google"
+        if not self.api_key:
+            logger.warning("[SerpAPI] 未配置 API Key，provider 不可用")
 
-    async def search(self, query: str, num_results: int) -> List[Dict[str, str]]:
-        """尝试多个实例直到成功"""
-        last_error = None
+    def is_available(self) -> bool:
+        return (
+                self.api_key is not None
+                and self.health.status != ProviderStatus.UNAVAILABLE
+        )
 
-        for instance_url in self.instances:
-            try:
-                async with httpx.AsyncClient(timeout=self.timeout) as client:
-                    response = await client.get(
-                        f"{instance_url}/search",
-                        params={
-                            "q": query,
-                            "format": "json",
-                            "language": "all",
-                            "safesearch": 0
+    async def search(
+            self,
+            query: str,
+            max_results: int = 10,
+            **kwargs
+    ) -> SearchResponse:
+        if not self.is_available():
+            raise Exception("SerpAPI provider 不可用：缺少 API Key")
+
+        start_time = time.time()
+
+        # 构建请求参数
+        params = {
+            "engine": kwargs.get("engine", self.engine),
+            "q": query,
+            "api_key": self.api_key,
+            "num": min(max_results, 100),  # Google 最多 100 个结果
+        }
+
+        # 可选参数
+        if "location" in kwargs:
+            params["location"] = kwargs["location"]
+        if "gl" in kwargs:  # 国家代码
+            params["gl"] = kwargs["gl"]
+        if "hl" in kwargs:  # 语言代码
+            params["hl"] = kwargs["hl"]
+        if "start" in kwargs:  # 分页
+            params["start"] = kwargs["start"]
+        if "safe" in kwargs:  # 安全搜索
+            params["safe"] = kwargs["safe"]
+        if "no_cache" in kwargs:  # 强制获取新结果
+            params["no_cache"] = kwargs["no_cache"]
+
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.get(
+                    self.API_URL,
+                    params=params
+                )
+                response.raise_for_status()
+                data = response.json()
+
+                # 检查搜索状态
+                search_metadata = data.get("search_metadata", {})
+                if search_metadata.get("status") == "Error":
+                    raise Exception(f"SerpAPI 错误: {data.get('error', 'Unknown error')}")
+
+                # 解析 organic_results（自然搜索结果）
+                results = []
+                organic_results = data.get("organic_results", [])
+
+                for item in organic_results[:max_results]:
+                    result = SearchResult(
+                        title=item.get("title", ""),
+                        url=item.get("link", ""),
+                        snippet=item.get("snippet", ""),
+                        metadata={
+                            "position": item.get("position"),
+                            "displayed_link": item.get("displayed_link"),
+                            "favicon": item.get("favicon"),
+                            "source": item.get("source"),
                         }
                     )
-                    response.raise_for_status()
-                    data = response.json()
+                    results.append(result)
 
-                    results = []
-                    for item in data.get("results", [])[:num_results]:
-                        results.append({
-                            "title": item.get("title", ""),
-                            "url": item.get("url", ""),
-                            "snippet": item.get("content", ""),
-                        })
+                response_time = time.time() - start_time
+                self.record_success(response_time)
 
-                    if results:
-                        logger.info(f"[SearXNG] 使用实例 {instance_url} 搜索成功")
-                        return results
+                # 提取额外信息
+                search_info = data.get("search_information", {})
+                knowledge_graph = data.get("knowledge_graph")
+                related_questions = data.get("related_questions", [])
+
+                return SearchResponse(
+                    query=query,
+                    results=results,
+                    provider=self.name,
+                    response_time=response_time,
+                    metadata={
+                        "search_id": search_metadata.get("id"),
+                        "engine": params["engine"],
+                        "total_results": search_info.get("total_results"),
+                        "time_taken": search_info.get("time_taken_displayed"),
+                        "knowledge_graph": knowledge_graph,
+                        "related_questions": related_questions[:3] if related_questions else [],
+                    }
+                )
+
+        except httpx.HTTPStatusError as e:
+            self.record_failure()
+            raise Exception(self.format_api_error(e))
+        except Exception as e:
+            self.record_failure()
+            raise Exception(f"SerpAPI 搜索失败: {str(e)}")
+
+
+# ============================================================================
+# Provider Manager
+# ============================================================================
+
+class ProviderManager:
+    """管理多个搜索 Provider，实现降级策略"""
+
+    def __init__(self, providers: List[BaseSearchProvider], enable_cache: bool = True):
+        # 按优先级排序
+        self.providers = sorted(providers, key=lambda p: p.priority)
+        self.cache = SimpleCache() if enable_cache else None
+        self.processor = ContentProcessor()
+
+    async def search(
+            self,
+            query: str,
+            max_results: int = 5,
+            use_cache: bool = True,
+            **kwargs
+    ) -> SearchResponse:
+        """执行搜索，自动降级"""
+
+        # 1. 尝试从缓存获取
+        if use_cache and self.cache:
+            cached = self.cache.get(query, max_results, **kwargs)
+            if cached:
+                return cached
+
+        # 2. 按优先级尝试每个 provider
+        last_error = None
+        for provider in self.providers:
+            if not provider.is_available():
+                logger.debug(f"[ProviderManager] {provider.name} 不可用，跳过")
+                continue
+
+            try:
+                logger.info(f"[ProviderManager] 尝试使用 {provider.name}")
+                response = await provider.search(
+                    query=query,
+                    max_results=max_results,
+                    **kwargs
+                )
+
+                # 3. 处理内容
+                response.results = self.processor.deduplicate_results(response.results)
+                response.results = self.processor.truncate_content(response.results)
+
+                # 4. 缓存结果
+                if use_cache and self.cache:
+                    self.cache.set(query, max_results, response, **kwargs)
+
+                logger.info(
+                    f"[ProviderManager] 搜索成功: provider={provider.name}, "
+                    f"results={len(response.results)}, time={response.response_time:.2f}s"
+                )
+                return response
 
             except Exception as e:
                 last_error = e
-                logger.info(f"[SearXNG] 实例 {instance_url} 失败: {str(e)}")
+                logger.warning(f"[ProviderManager] {provider.name} 失败: {str(e)}")
                 continue
 
-        # 所有实例都失败
-        raise Exception(f"所有 SearXNG 实例均不可用: {str(last_error)}")
+        # 所有 provider 都失败
+        raise Exception(f"所有搜索引擎均不可用: {str(last_error)}")
 
+    def get_provider_status(self) -> Dict[str, Dict[str, Any]]:
+        """获取所有 provider 的状态"""
+        status = {}
+        for provider in self.providers:
+            status[provider.name] = {
+                "priority": provider.priority,
+                "status": provider.health.status.value,
+                "success_rate": provider.health.success_rate,
+                "avg_response_time": provider.health.avg_response_time,
+                "success_count": provider.health.success_count,
+                "failure_count": provider.health.failure_count,
+            }
+        return status
+
+
+# ============================================================================
+# Web Search Tool
+# ============================================================================
 
 class WebSearchTool(Tool):
-    """Web search tool - using SearXNG"""
+    """Web Search Tool - 传统网页搜索工具
 
-    name = "web_search"
-    description = """Search the internet for real-time information using SearXNG search engine.
+    返回搜索结果列表（标题、URL、摘要），专注于快速获取链接列表。
+    """
+
+    name = "search_web"
+    description = """Search the internet and get a list of relevant websites and resources.
+
+This tool returns a list of search results (title, URL, snippet), not full content or answers.
 
 Use cases:
-- Query latest news and current events
-- Get real-time data and statistics
-- Search technical documentation and tutorials
-- Find product information and reviews
-- Get information not available in the knowledge base
+- Find relevant websites and resources (e.g., "Find Python tutorial websites")
+- Search for documentation (e.g., "Search for React documentation")
+- Look up articles and blogs (e.g., "Find articles about machine learning")
+- Get a list of sources to explore (e.g., "Look up official Python docs")
 
 Features:
-- Aggregates results from multiple search engines
-- Privacy-focused, no tracking
-- Supports multilingual search"""
+- Fast and lightweight
+- Returns link lists with titles and snippets
+- Multiple search engines: SearXNG (free, privacy-focused) and SerpAPI (paid, more stable)
+- Automatic fallback between providers
+- Supports Google, Bing, Yahoo, DuckDuckGo, Baidu and more (via SerpAPI)
+
+DO NOT use this tool for:
+- Getting direct answers to questions (use search_tavily instead)
+- Getting full webpage content (use search_tavily instead)
+
+If you need answers or full content, use search_tavily tool instead."""
 
     parameters = {
         "type": "object",
         "properties": {
             "query": {
                 "type": "string",
-                "description": "Search keywords or question. Use specific, clear keywords for better results. Example: 'Python asyncio tutorial' or '2024 AI development trends'"
+                "description": "Search keywords or question. Use specific, clear keywords for better results."
             },
-            "num_results": {
+            "max_results": {
                 "type": "integer",
-                "description": "Number of search results to return. Default 5, maximum 10. Recommended: 3-5 for quick queries, 8-10 for in-depth research",
+                "description": "Number of search results to return. Default 5, maximum 20.",
                 "default": 5,
                 "minimum": 1,
-                "maximum": 10
+                "maximum": 20
+            },
+            "language": {
+                "type": "string",
+                "description": "Search language. Default 'all' for all languages.",
+                "default": "all"
+            },
+            "use_cache": {
+                "type": "boolean",
+                "description": "Use cached results if available. Default True.",
+                "default": True
             }
         },
         "required": ["query"]
     }
 
     def __init__(self):
-        self.provider = SearXNGProvider(timeout=3.0)
+        # 初始化 providers
+        # 优先级：SearXNG (0, 免费) > SerpAPI (1, 付费但更稳定)
+        providers = [
+            SerpAPIProvider(priority=1),  # 需要 SERPAPI_KEY
+        ]
+        self.manager = ProviderManager(providers, enable_cache=True)
+
+    def _format_unavailable_message(self) -> str:
+        """格式化不可用消息"""
+        return (
+            "search_web 不可用: 未配置 API Key\n\n"
+            "请设置环境变量: export SERPAPI_KEY='your-api-key'\n"
+            "或使用其他搜索工具：\n"
+            "- search_tavily: AI 答案搜索\n"
+            "- search_exa: 神经搜索\n"
+            "- search_you: 统一搜索"
+        )
+
+    def _format_error_message(self, error: Exception) -> str:
+        """格式化错误消息"""
+        return (
+            f"搜索失败: {str(error)}\n\n"
+            f"Provider 状态:\n{self._format_provider_status()}\n\n"
+            f"提示: 如果需要获取答案而非链接列表，可以使用 search_tavily 工具"
+        )
 
     async def execute(
             self,
             query: str = "",
-            num_results: int = 5,
+            max_results: int = 5,
+            language: str = "all",
+            use_cache: bool = True,
             **kwargs
     ) -> ToolResult:
+        # 1. 参数验证
         if not query.strip():
             return ToolResult(output="错误: 搜索关键词不能为空")
 
-        num_results = min(max(1, num_results), 10)
+        # 2. 可用性检查
+        if not any(p.is_available() for p in self.manager.providers):
+            return ToolResult(output=self._format_unavailable_message())
+
+        # 3. 参数验证
+        max_results = min(max(1, max_results), 20)
+
         logger.info(f"[WebSearchTool] 开始搜索: query='{query}'")
 
+        # 4. 执行搜索
         try:
-            results = await self.provider.search(query, num_results)
-            return ToolResult(output=self._format_results(results, query))
-        except Exception as e:
-            logger.warning(f"[WebSearchTool] 搜索失败: {str(e)}")
-            return ToolResult(
-                output=(
-                    f"搜索失败: {str(e)}\n\n"
-                    f"请检查网络连接是否正常，或 SearXNG 公共实例是否可用"
-                )
+            response = await self.manager.search(
+                query=query,
+                max_results=max_results,
+                language=language,
+                use_cache=use_cache,
+                **kwargs
             )
+            return ToolResult(output=self._format_response(response))
 
-    def _format_results(self, results: List[Dict[str, str]], query: str) -> str:
-        """格式化搜索结果"""
-        if not results:
-            return f"未找到与 '{query}' 相关的结果"
+        except Exception as e:
+            logger.error(f"[WebSearchTool] 搜索失败: {str(e)}")
+            return ToolResult(output=self._format_error_message(e))
 
-        output_lines = [f"搜索结果 ({len(results)} 条):\n"]
-        for i, r in enumerate(results, 1):
-            output_lines.append(f"{i}. {r['title']}")
-            output_lines.append(f"   URL: {r['url']}")
-            if r['snippet']:
-                output_lines.append(f"   摘要: {r['snippet']}\n")
+    def _format_response(self, response: SearchResponse) -> str:
+        """格式化搜索响应"""
+        lines = []
 
-        return "\n".join(output_lines)
+        # 标题
+        cache_tag = " [缓存]" if response.cached else ""
+        lines.append(
+            f"🔗 搜索结果 ({len(response.results)} 条) - "
+            f"Provider: {response.provider} - "
+            f"耗时: {response.response_time:.2f}s{cache_tag}\n"
+        )
+
+        # 搜索结果列表
+        if not response.results:
+            lines.append(f"未找到与 '{response.query}' 相关的结果")
+        else:
+            for i, result in enumerate(response.results, 1):
+                lines.append(f"{i}. {result.title}")
+                lines.append(f"   URL: {result.url}")
+                if result.snippet:
+                    lines.append(f"   摘要: {result.snippet}")
+                lines.append("")
+
+        # 提示
+        lines.append("💡 提示: 如果需要获取答案或完整内容，请使用 search_tavily 工具")
+
+        return "\n".join(lines)
+
+    def _format_provider_status(self) -> str:
+        """格式化 provider 状态"""
+        status = self.manager.get_provider_status()
+        lines = []
+        for name, info in status.items():
+            lines.append(
+                f"  - {name}: {info['status']} "
+                f"(成功率: {info['success_rate']:.1%}, "
+                f"平均响应: {info['avg_response_time']:.2f}s)"
+            )
+        return "\n".join(lines)

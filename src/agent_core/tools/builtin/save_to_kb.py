@@ -24,7 +24,7 @@ logger = get_logger(__name__)
 class SaveToKnowledgeBaseTool(Tool):
     """将对话内容总结并保存到用户默认知识库"""
 
-    name = "save_to_knowledge_base"
+    name = "save_to_kb"
     description = """Summarize and save learning content from the current conversation to the knowledge base.
 
 Use cases:

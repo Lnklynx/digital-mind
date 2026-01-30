@@ -67,7 +67,7 @@ class ResourceContextItem:
             return (
                 f"[文档: {self.filename}]\n"
                 f"摘要: {self.summary}\n"
-                f"引用: {self.ref_id} (如需完整内容，使用 context_retrieve 工具获取)"
+                f"引用: {self.ref_id} (如需完整内容，使用 retrieve_context 工具获取)"
             )
 
         return f"[文档: {self.filename}] (内容为空)"
@@ -298,7 +298,7 @@ class ResourceContextBuilder:
     ) -> ResourceContextItem:
         """将大文档存入Warm Context"""
         try:
-            # 存储到Warm Context
+            # 存储到Warm Context ToDo 这里使用可能不合适
             ref = await context_service.store_tool_result(
                 conversation_id=conversation_id,
                 tool_call_id=f"resource_{resource.file_id}",

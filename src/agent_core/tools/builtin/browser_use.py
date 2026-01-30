@@ -91,7 +91,7 @@ class BrowserUseTool(Tool):
     允许 Agent 在沙箱中使用 Playwright 进行网页自动化操作
     """
 
-    name = "browser_use"
+    name = "automate_browser"
     description = """Automate web browser operations using Playwright in a sandbox environment.
 
 Supported actions:

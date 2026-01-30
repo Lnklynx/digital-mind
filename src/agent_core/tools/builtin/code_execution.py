@@ -14,7 +14,7 @@ logger = get_logger(__name__)
 class CodeExecutionTool(Tool):
     """在隔离沙箱中执行 Python 代码"""
 
-    name = "code_execution"
+    name = "execute_code"
     description = """Execute Python code in a sandboxed environment.
 
 Capabilities:

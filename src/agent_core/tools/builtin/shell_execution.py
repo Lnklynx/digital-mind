@@ -13,7 +13,7 @@ logger = get_logger(__name__)
 class ShellExecutionTool(Tool):
     """在隔离沙箱中执行 Shell 命令"""
 
-    name = "shell_execution"
+    name = "execute_shell"
     description = """Execute shell commands in a sandboxed environment.
 
 Capabilities:

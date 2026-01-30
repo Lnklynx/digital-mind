@@ -17,7 +17,7 @@ class ContextRetrieveTool(Tool):
     通过依赖注入获取ContextService引用，避免直接持有会话数据。
     """
 
-    name = "context_retrieve"
+    name = "retrieve_context"
     description = """Retrieve large content stored in external context (tool outputs, attachments, web page source, etc.).
 
 Use cases:
@@ -39,10 +39,10 @@ Parameters:
 - offset/limit/line_mode: Extraction parameters (optional for get)
 
 Usage examples:
-- Discover content: context_retrieve(action="list")
-- Preview content: context_retrieve(action="peek", ref_id="ref_xxx")
-- Search content: context_retrieve(action="search", ref_id="ref_xxx", keyword="error")
-- Read content: context_retrieve(action="get", ref_id="ref_xxx", offset=0, limit=2000)"""
+- Discover content: retrieve_context(action="list")
+- Preview content: retrieve_context(action="peek", ref_id="ref_xxx")
+- Search content: retrieve_context(action="search", ref_id="ref_xxx", keyword="error")
+- Read content: retrieve_context(action="get", ref_id="ref_xxx", offset=0, limit=2000)"""
 
     parameters = {
         "type": "object",
@@ -229,7 +229,7 @@ Usage examples:
         if end < total:
             remaining = total - end
             output += f"\n未完，剩余 {remaining:,} 字符"
-            output += f"\n继续读取: context_retrieve(action='get', ref_id='{ref_id}', offset={end})"
+            output += f"\n继续读取: retrieve_context(action='get', ref_id='{ref_id}', offset={end})"
         else:
             output += "\n已读取完毕"
 

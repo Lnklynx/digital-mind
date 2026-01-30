@@ -8,10 +8,10 @@ from src._shared.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-class UrlFetchTool(Tool):
+class WebFetchTool(Tool):
     """Fetch URL content"""
 
-    name = "url_fetch"
+    name = "web_fetch"
     description = """Fetch and read content from a specified URL.
 
 Use cases:

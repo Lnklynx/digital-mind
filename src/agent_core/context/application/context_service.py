@@ -137,9 +137,9 @@ class ContextService:
             summary = await self._tool_summarization.summarize(full_content, tool_name=source_tool)
             if len(summary) > max_summary:
                 summary = summary[:max_summary] + "..."
-            summary = f"{summary}\n[完整内容可通过 context_retrieve(action=\"get\", ref_id=\"{ref_id}\") 查询]"
+            summary = f"{summary}\n[完整内容可通过 retrieve_context(action=\"get\", ref_id=\"{ref_id}\") 查询]"
         else:
-            summary = full_content[:max_summary] + f"...\n[完整内容可通过 context_retrieve(action=\"get\", ref_id=\"{ref_id}\") 查询]"
+            summary = full_content[:max_summary] + f"...\n[完整内容可通过 retrieve_context(action=\"get\", ref_id=\"{ref_id}\") 查询]"
 
         return ContentRef(
             ref_id=ref_id,

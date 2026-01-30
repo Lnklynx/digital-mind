@@ -4,49 +4,111 @@ from .context_retrieve import ContextRetrieveTool
 from .kb_search import KnowledgeBaseSearchTool
 from .save_to_kb import SaveToKnowledgeBaseTool
 from .web_search import WebSearchTool
-from .web_fetch import UrlFetchTool
+from .web_fetch import WebFetchTool
 from .code_execution import CodeExecutionTool
 from .shell_execution import ShellExecutionTool
 from .browser_use import BrowserUseTool
+from .exa_search import ExaSearchTool
+from .tavily_search import TavilySearchTool
+from .you_search import YouSearchTool
 
-BUILTIN_TOOLS = [
+# ============================================================================
+# 交互类工具 (Interaction Tools)
+# ============================================================================
+INTERACTION_TOOLS = [
     AskUserTool,
-    ContextRetrieveTool,
-    KnowledgeBaseSearchTool,
-    SaveToKnowledgeBaseTool,
-    WebSearchTool,
-    UrlFetchTool,
-    CodeExecutionTool,
-    ShellExecutionTool,
-    BrowserUseTool,
 ]
 
-# 工具名称映射
+# ============================================================================
+# 搜索类工具 (Search Tools)
+# ============================================================================
+SEARCH_TOOLS = [
+    WebSearchTool,           # search_web - 传统搜索
+    ExaSearchTool,           # search_exa - 神经搜索
+    TavilySearchTool,        # search_tavily - AI 答案搜索
+    YouSearchTool,           # search_you - 统一搜索
+    KnowledgeBaseSearchTool, # search_kb - 知识库搜索
+]
+
+# ============================================================================
+# 网络类工具 (Web Tools)
+# ============================================================================
+WEB_TOOLS = [
+    WebFetchTool,  # fetch_url - 获取 URL 内容
+]
+
+# ============================================================================
+# 执行类工具 (Execution Tools)
+# ============================================================================
+EXECUTION_TOOLS = [
+    CodeExecutionTool,   # execute_code - Python 代码执行
+    ShellExecutionTool,  # execute_shell - Shell 命令执行
+    BrowserUseTool,      # automate_browser - 浏览器自动化
+]
+
+# ============================================================================
+# 知识库类工具 (Knowledge Base Tools)
+# ============================================================================
+KNOWLEDGE_BASE_TOOLS = [
+    KnowledgeBaseSearchTool,  # search_kb - 搜索知识库
+    SaveToKnowledgeBaseTool,  # save_to_kb - 保存到知识库
+]
+
+# ============================================================================
+# 上下文类工具 (Context Tools)
+# ============================================================================
+CONTEXT_TOOLS = [
+    ContextRetrieveTool,  # retrieve_context - 检索外部上下文
+]
+
+# 所有工具
+BUILTIN_TOOLS = (
+    INTERACTION_TOOLS +
+    SEARCH_TOOLS +
+    WEB_TOOLS +
+    EXECUTION_TOOLS +
+    KNOWLEDGE_BASE_TOOLS +
+    CONTEXT_TOOLS
+)
+
+# 工具名称映射（使用新名称）
 TOOL_NAME_MAP = {
+    # 交互类
     "ask_user": AskUserTool,
-    "context_retrieve": ContextRetrieveTool,
-    "kb_search": KnowledgeBaseSearchTool,
-    # "save_to_kb": SaveToKnowledgeBaseTool,
-    # "web_search": WebSearchTool,
-    # "url_fetch": UrlFetchTool,
-    "browser_use": BrowserUseTool,
-    "code_execution": CodeExecutionTool,
-    "shell_execution": ShellExecutionTool,
+
+    # 搜索类
+    "search_web": WebSearchTool,
+    "search_exa": ExaSearchTool,
+    "search_tavily": TavilySearchTool,
+    "search_you": YouSearchTool,
+    "search_kb": KnowledgeBaseSearchTool,
+
+    # 网络类
+    "fetch_url": WebFetchTool,
+
+    # 执行类
+    "execute_code": CodeExecutionTool,
+    "execute_shell": ShellExecutionTool,
+    "automate_browser": BrowserUseTool,
+
+    # 知识库类
+    "save_to_kb": SaveToKnowledgeBaseTool,
+
+    # 上下文类
+    "retrieve_context": ContextRetrieveTool,
 }
 
 
 def get_builtin_tool(
         tool_name: str,
         context_service=None,
-        session_id: str | None = None,
         conversation_id: str | None = None,
 ):
     """根据名称获取内置工具实例
 
     Args:
-        tool_name: 工具名称
+        tool_name: 工具名称（使用新的命名规范）
         context_service: 上下文服务（注入到需要的工具）
-        session_id: 保留参数（兼容性）
         conversation_id: 会话ID（沙箱工具必需）
 
     Returns:
@@ -57,14 +119,13 @@ def get_builtin_tool(
         return None
 
     # 特殊处理需要context_service的工具
-    if tool_name == "context_retrieve" and context_service:
+    if tool_name == "retrieve_context" and context_service:
         return tool_class(context_service)
 
     # 特殊处理需要sandbox的工具
-    if tool_name in ["code_execution", "shell_execution", "browser_use"]:
+    if tool_name in ["execute_code", "execute_shell", "automate_browser"]:
         if conversation_id:
-            return tool_class(conversation_id=conversation_id, )
-        # 如果都没有，跳过这些工具
+            return tool_class(conversation_id=conversation_id)
         return None
 
     # 其他工具不需要额外参数
@@ -77,10 +138,20 @@ __all__ = [
     "KnowledgeBaseSearchTool",
     "SaveToKnowledgeBaseTool",
     "WebSearchTool",
-    "UrlFetchTool",
+    "WebFetchTool",
     "CodeExecutionTool",
     "ShellExecutionTool",
     "BrowserUseTool",
+    "ExaSearchTool",
+    "TavilySearchTool",
+    "YouSearchTool",
     "BUILTIN_TOOLS",
+    "INTERACTION_TOOLS",
+    "SEARCH_TOOLS",
+    "WEB_TOOLS",
+    "EXECUTION_TOOLS",
+    "KNOWLEDGE_BASE_TOOLS",
+    "CONTEXT_TOOLS",
+    "TOOL_NAME_MAP",
     "get_builtin_tool",
 ]

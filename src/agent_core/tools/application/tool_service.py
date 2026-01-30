@@ -10,7 +10,7 @@ from src._shared.utils.logger import get_logger
 logger = get_logger(__name__)
 
 # 内置工具名称（禁止用户创建同名工具）
-BUILTIN_TOOL_NAMES = {"ask_user", "kb_search", "save_to_knowledge_base", "web_search", "web_fetch"}
+BUILTIN_TOOL_NAMES = {"ask_user", "search_kb", "save_to_kb", "search_web", "fetch_url"}
 
 
 class ToolService:

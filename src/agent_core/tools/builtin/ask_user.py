@@ -36,10 +36,10 @@ class AskUserTool(Tool):
     }
 
     async def execute(
-        self,
-        question: str = "",
-        _tool_call_id: str = "",
-        **kwargs
+            self,
+            question: str = "",
+            _tool_call_id: str = "",
+            **kwargs
     ) -> ToolResult:
         logger.info(f"[AskUserTool] 请求用户输入 | question: {question[:100]}...")
         return ToolResult(
@@ -49,4 +49,3 @@ class AskUserTool(Tool):
                 question=question,
             )
         )
-
