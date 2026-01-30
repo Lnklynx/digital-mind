@@ -7,10 +7,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Literal, Any
 
 # 消息角色类型
 MessageRole = Literal["system", "user", "assistant", "tool"]
+
+
+class ContentType(str, Enum):
+    """内容类型标记 - 用于区分原始内容和已摘要内容，避免重复压缩"""
+    ORIGINAL = "original"          # 原始内容，可压缩
+    SUMMARY = "summary"            # 历史摘要，不再压缩
+    TOOL_SUMMARY = "tool_summary"  # 工具结果摘要，不再压缩
+    SYSTEM = "system"              # 系统消息，不可压缩
 
 
 @dataclass(frozen=True)
@@ -42,6 +51,7 @@ class ChatMessage:
         db_id: 数据库消息 ID，用于压缩时追踪原始消息（可选）
         cache_control: 缓存控制配置（可选），由 LLM Provider 内部使用
         metadata: 消息元数据（可选），用于传递额外信息（如是否包含资源）
+        content_type: 内容类型标记，用于区分原始内容和已摘要内容
     """
 
     role: MessageRole
@@ -51,21 +61,22 @@ class ChatMessage:
     db_id: int | None = None
     cache_control: dict[str, Any] | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    content_type: ContentType = ContentType.ORIGINAL
 
     @classmethod
-    def system(cls, content: str, *, db_id: int | None = None) -> ChatMessage:
+    def system(cls, content: str, *, db_id: int | None = None, content_type: ContentType = ContentType.SYSTEM) -> ChatMessage:
         """创建系统消息"""
-        return cls(role="system", content=content, db_id=db_id)
+        return cls(role="system", content=content, db_id=db_id, content_type=content_type)
 
     @classmethod
     def user(cls, content: str, *, db_id: int | None = None) -> ChatMessage:
         """创建用户消息"""
-        return cls(role="user", content=content, db_id=db_id)
+        return cls(role="user", content=content, db_id=db_id, content_type=ContentType.ORIGINAL)
 
     @classmethod
-    def tool(cls, content: str, tool_call_id: str, *, db_id: int | None = None) -> ChatMessage:
+    def tool(cls, content: str, tool_call_id: str, *, db_id: int | None = None, content_type: ContentType = ContentType.ORIGINAL) -> ChatMessage:
         """创建工具响应消息"""
-        return cls(role="tool", content=content, tool_call_id=tool_call_id, db_id=db_id)
+        return cls(role="tool", content=content, tool_call_id=tool_call_id, db_id=db_id, content_type=content_type)
 
     @classmethod
     def assistant(
@@ -79,3 +90,29 @@ class ChatMessage:
     def has_tool_calls(self) -> bool:
         """检查是否包含工具调用"""
         return bool(self.tool_calls)
+
+    def is_compressible(self) -> bool:
+        """判断消息是否可压缩"""
+        # 系统消息不压缩
+        if self.role == "system":
+            return False
+        # 已经是摘要的不再压缩
+        if self.content_type in (ContentType.SUMMARY, ContentType.TOOL_SUMMARY, ContentType.SYSTEM):
+            return False
+        # 已标记为压缩过的不再压缩
+        if self.metadata.get("compressed"):
+            return False
+        return True
+
+    def with_content_type(self, content_type: ContentType) -> ChatMessage:
+        """返回带有新 content_type 的消息副本"""
+        return ChatMessage(
+            role=self.role,
+            content=self.content,
+            tool_calls=self.tool_calls,
+            tool_call_id=self.tool_call_id,
+            db_id=self.db_id,
+            cache_control=self.cache_control,
+            metadata=self.metadata,
+            content_type=content_type,
+        )
