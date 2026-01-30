@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     llm_model: str = "qwen3-max"
     openai_api_key: str = ""
     anthropic_api_key: str = ""
+    deepseek_api_key: str = ""
+    kimi_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama2"
     qwen_api_key: str = ""
@@ -94,6 +96,16 @@ class Settings(BaseSettings):
 
     # 沙箱工作区目录
     sandbox_workspace_base_dir: str = "/tmp/sandbox_workspaces"
+
+    # 搜索工具 API Keys
+    serpapi_key: str = ""
+    exa_api_key: str = ""
+    tavily_api_key: str = ""
+    you_api_key: str = ""
+
+    # 搜索工具通用配置
+    search_cache_ttl: int = 3600  # 缓存过期时间（秒）
+    search_timeout: float = 10.0  # 请求超时（秒）
 
     model_config = {
         "env_file": ".env",
