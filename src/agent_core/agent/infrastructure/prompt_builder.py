@@ -5,7 +5,6 @@
 from datetime import datetime
 
 from src._shared.utils.logger import get_logger
-from src.agent_core.agent.prompts import SystemPrompts
 
 logger = get_logger(__name__)
 
@@ -82,8 +81,7 @@ class PromptBuilder:
         """
         now = datetime.now()
 
-
-        return SystemPrompts.AGENT_SYSTEM_MESSAGE.format(
+        return prompt.format(
             date=now.strftime("%Y-%m-%d"),
             time=now.strftime("%H:%M"),
             weekday=now.strftime("%A"),

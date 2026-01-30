@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from src._infrastructure.llm import LLMRequest
 from src._shared.domain import ChatMessage
+from src._shared.domain.messages import ContentType
 from src._shared.tracing import traceable
 from src._shared.utils.logger import get_logger
 from src._shared.utils.token_counter import count_message_tokens
@@ -355,13 +356,11 @@ class AgentExecutor:
             tool_args = tc.arguments or {}
             tool_call_id = tc.id
             pending = None
-
             # 发送工具执行状态
             if callbacks:
                 await callbacks.on_tool_start(task_id, tool_name, tool_call_id, tool_args)
 
             logger.info(f"执行工具: {tool_name} | call_id: {tool_call_id}")
-
             try:
                 tool = services.tool_registry.get(tool_name)
                 if not tool:
@@ -375,7 +374,6 @@ class AgentExecutor:
                 )
 
                 result = await tool.execute(ctx=ctx, **tool_args)
-
                 # 提取输出和元数据
                 output = result.output or ""
                 if result.pending_user_input:
@@ -392,24 +390,25 @@ class AgentExecutor:
                 threshold = compression_config["threshold"]
 
                 is_compressed = False
-                if (
-                        not result.skip_compression
-                        and not result.ref_id
-                        and len(output) > threshold
-                        and services.context_service
-                ):
-                    ref = await services.context_service.store_tool_result(
-                        conversation_id, tool_call_id, output, source_tool=tool_name
-                    )
-                    output = ref.summary
-                    is_compressed = True
-                    logger.info(
-                        f"工具结果已压缩: {tool_name} | "
-                        f"阈值: {threshold}, "
-                        f"原长度: {len(result.output or '')} -> 摘要长度: {len(output)}"
-                    )
-
-                logger.info(f"工具执行成功: {tool_name} | output_length: {len(output)}")
+                # ToDo 先不对工具结果压缩
+                # if (
+                #         not result.skip_compression
+                #         and not result.ref_id
+                #         and len(output) > threshold
+                #         and services.context_service
+                # ):
+                #     ref = await services.context_service.store_tool_result(
+                #         conversation_id, tool_call_id, output, source_tool=tool_name
+                #     )
+                #     output = ref.summary
+                #     is_compressed = True
+                #     logger.info(
+                #         f"工具结果已压缩: {tool_name} | "
+                #         f"阈值: {threshold}, "
+                #         f"原长度: {len(result.output or '')} -> 摘要长度: {len(output)}"
+                #     )
+                #
+                # logger.info(f"工具执行成功: {tool_name} | output_length: {len(output)}")
 
             except Exception as e:
                 logger.error(f"工具执行失败: {tool_name} | error: {e}", exc_info=True)
@@ -421,7 +420,6 @@ class AgentExecutor:
                 await callbacks.on_tool_end(task_id, tool_name, tool_call_id, tool_args, output)
 
             # 构建tool消息，如果是压缩后的结果则标记为 TOOL_SUMMARY
-            from src._shared.domain.messages import ContentType
             content_type = ContentType.TOOL_SUMMARY if is_compressed else ContentType.ORIGINAL
             tool_msg = ChatMessage.tool(
                 content=output,
@@ -436,12 +434,7 @@ class AgentExecutor:
             return tool_msg, pending
 
         # 检查是否所有工具都允许并发执行
-        allow_concurrent = all(
-            services.tool_registry.get(tc.name).allow_concurrent
-            for tc in tool_calls
-            if services.tool_registry.get(tc.name)
-        )
-
+        allow_concurrent = all(services.tool_registry.get(tc.name).allow_concurrent for tc in tool_calls if services.tool_registry.get(tc.name))
         if allow_concurrent:
             # 并发执行
             logger.info(f"并发执行 {len(tool_calls)} 个工具")

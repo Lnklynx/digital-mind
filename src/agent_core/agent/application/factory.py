@@ -277,7 +277,6 @@ class AgentFactory:
                 tool = get_builtin_tool(
                     tool_name,
                     context_service,
-                    None,
                     conversation_id,
                 )
                 if tool:

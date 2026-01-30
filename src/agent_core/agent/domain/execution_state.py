@@ -70,10 +70,12 @@ class ExecutionState:
         """
         from src._shared.domain import ChatMessage
 
-        # 构建assistant消息
-        assistant_msg = ChatMessage.assistant(
+        # 构建assistant消息，传递 metadata
+        assistant_msg = ChatMessage(
+            role="assistant",
             content=response.content,
-            tool_calls=response.tool_calls,
+            tool_calls=tuple(response.tool_calls) if response.tool_calls else (),
+            metadata=response.metadata,
         )
 
         # 创建新的消息列表
