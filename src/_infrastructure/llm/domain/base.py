@@ -25,6 +25,10 @@ class LLMResponse:
         default=None,
         metadata={"description": "Token 消耗统计"}
     )
+    metadata: dict[str, Any] = field(
+        default_factory=dict,
+        metadata={"description": "Provider 特定的元数据"}
+    )
 
     def has_tool_calls(self) -> bool:
         return len(self.tool_calls) > 0
@@ -61,6 +65,7 @@ class BaseLLM(BaseProvider):
             reasoning_content=response.reasoning_content,
             tool_calls=response.tool_calls if response.tool_calls else None,
             usage=response.usage,
+            extra=response.metadata,
         )
 
     @abstractmethod

@@ -6,11 +6,15 @@ from .protocol import MessageConverter
 from .openai_converter import OpenAIConverter
 from .langchain_converter import LangChainConverter
 from .qwen_converter import QwenConverter
+from .anthropic_converter import AnthropicConverter
+from .gemini_converter import GeminiConverter
 
 __all__ = [
     "MessageConverter",
     "OpenAIConverter",
     "LangChainConverter",
     "QwenConverter",
+    "AnthropicConverter",
+    "GeminiConverter",
 ]
 

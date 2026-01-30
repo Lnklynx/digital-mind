@@ -59,6 +59,7 @@ class ModelClient:
             reasoning_content=response.reasoning_content or "",
             tool_calls=list(response.tool_calls) if response.tool_calls else [],
             usage=response.usage,
+            metadata=response.extra,
         )
 
     async def stream(self, request: LLMRequest) -> AsyncIterator[str]:

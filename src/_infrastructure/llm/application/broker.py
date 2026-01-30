@@ -12,6 +12,8 @@ from src._infrastructure.llm.infrastructure.persistence.llm_config_repo import (
 )
 from src._infrastructure.llm.infrastructure.provider.ollama_provider import OllamaLLM
 from src._infrastructure.llm.infrastructure.provider.openai_provider import OpenAILLM
+from src._infrastructure.llm.infrastructure.provider.anthropic_provider import AnthropicLLM
+from src._infrastructure.llm.infrastructure.provider.gemini_provider import GeminiLLM
 from src._infrastructure.llm.infrastructure.provider.qwen_asr import QwenASR
 from src._infrastructure.llm.infrastructure.provider.qwen_provider import QwenLLM
 from src._infrastructure.database import async_session
@@ -33,6 +35,8 @@ class ModelBroker:
         "qwen": QwenLLM,
         "openai": OpenAILLM,
         "ollama": OllamaLLM,
+        "gemini": GeminiLLM,
+        "anthropic": AnthropicLLM,
     }
 
     _audio_providers: Dict[str, Type[BaseProvider]] = {
