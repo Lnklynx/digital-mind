@@ -18,8 +18,11 @@ logger = get_logger(__name__)
 class OpenAILLM(BaseLLM):
     """OpenAI 模型适配"""
 
-    def __init__(self, api_key: str, model: str = "gpt-4o"):
-        self.client = AsyncOpenAI(api_key=api_key)
+    def __init__(self, api_key: str, model: str = "gpt-4o", base_url: str | None = None):
+        client_kwargs = {"api_key": api_key}
+        if base_url:
+            client_kwargs["base_url"] = base_url
+        self.client = AsyncOpenAI(**client_kwargs)
         self.model = model
         self._converter = OpenAIConverter()
 

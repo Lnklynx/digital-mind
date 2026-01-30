@@ -23,6 +23,7 @@ class QwenLLM(BaseLLM):
             api_key: str,
             model: str = "qwen-turbo",
             use_http: bool = False,
+            base_url: str | None = None,
             cache_config: dict | None = None,
             enable_thinking: bool = False,
     ):
@@ -37,8 +38,10 @@ class QwenLLM(BaseLLM):
 
         if use_http:
             self.client = httpx.AsyncClient(timeout=300.0)
-            self.api_url = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
+            # 使用自定义 base_url 或默认 DashScope URL
+            self.api_url = base_url or "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
         else:
+            # SDK 模式暂不支持自定义 base_url（DashScope SDK 限制）
             try:
                 import dashscope
                 dashscope.api_key = api_key
