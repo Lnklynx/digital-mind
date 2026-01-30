@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 from typing import Sequence
 
+from src._infrastructure.llm.application.client import model_client
 from src._shared.utils.logger import get_logger
 from .prompts import CONFLICT_DETECTION_PROMPT
 from ..persistence.models import Memory
@@ -85,7 +86,7 @@ class ConflictDetector:
             existing_memories: Sequence[Memory]
     ) -> list[ConflictResult]:
         """使用 LLM 检测冲突"""
-        from src._infrastructure.llm import LLMRequest, get_model_client
+        from src._infrastructure.llm import LLMRequest
         from src._shared.domain import ChatMessage
 
         existing_list = "\n".join([
@@ -105,7 +106,7 @@ class ConflictDetector:
         )
 
         try:
-            response = await get_model_client().chat(request)
+            response = await model_client.chat(request)
             content = response.content.strip()
 
             if "```json" in content:

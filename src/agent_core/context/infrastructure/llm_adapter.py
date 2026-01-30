@@ -2,9 +2,10 @@
 
 实现领域层定义的 LLMPort 接口。
 """
+from src._infrastructure.llm.application.client import model_client
 from src.agent_core.context.domain.ports import LLMPort
 from src._shared.domain import ChatMessage
-from src._infrastructure.llm import LLMRequest, get_model_client
+from src._infrastructure.llm import LLMRequest
 from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -47,7 +48,7 @@ class LLMAdapter(LLMPort):
                 temperature=0.3,
                 max_tokens=max_tokens,
             )
-            response = await get_model_client().chat(request)
+            response = await model_client.chat(request)
             return response.content.strip()
         except Exception as e:
             logger.warning(f"LLM 摘要调用失败: {e}")
@@ -76,7 +77,7 @@ class LLMAdapter(LLMPort):
                 temperature=0.3,
                 max_tokens=max_tokens,
             )
-            response = await get_model_client().chat(request)
+            response = await model_client.chat(request)
             return response.content.strip()
         except Exception as e:
             logger.warning(f"LLM 历史摘要调用失败: {e}")

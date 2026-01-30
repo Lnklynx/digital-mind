@@ -41,7 +41,7 @@ class ModelBroker:
 
     FAIL_THRESHOLD = 3  # 连续失败N次触发降级
 
-    def __init__(self, storage=None):
+    def __init__(self):
         self._lock = asyncio.Lock()
         # model -> 当前使用的实例
         self._instances: Dict[str, BaseProvider] = {}
@@ -51,8 +51,6 @@ class ModelBroker:
         self._current_idx: Dict[str, int] = defaultdict(int)
         # model -> 当前渠道连续失败次数
         self._fail_counts: Dict[str, int] = defaultdict(int)
-        # 对象存储（用于 ASR 上传音频）
-        self._storage = storage
 
     async def invoke(self, request: ModelRequest) -> ModelResponse:
         """统一调用接口"""
@@ -181,13 +179,5 @@ class ModelBroker:
             self._fail_counts.clear()
 
 
-# 全局单例（延迟初始化，首次使用时会注入 storage）
-model_broker = None
-
-
-def get_model_broker(storage=None) -> ModelBroker:
-    """获取全局 ModelBroker 实例"""
-    global model_broker
-    if model_broker is None:
-        model_broker = ModelBroker(storage=storage)
-    return model_broker
+# 全局单例
+model_broker = ModelBroker()

@@ -5,6 +5,7 @@ import json
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from src._infrastructure.llm.application.client import model_client
 from src._shared.utils.logger import get_logger
 from .conflict import ConflictDetector
 from .prompts import MEMORY_MERGE_PROMPT
@@ -115,7 +116,7 @@ class MemoryReflector:
                 "importance": max(memory1.importance, memory2.importance)
             }
 
-        from src._infrastructure.llm import LLMRequest, get_model_client
+        from src._infrastructure.llm import LLMRequest
         from src._shared.domain import ChatMessage
 
         prompt = MEMORY_MERGE_PROMPT.format(
@@ -130,7 +131,7 @@ class MemoryReflector:
         )
 
         try:
-            response = await get_model_client().chat(request)
+            response = await model_client.chat(request)
             content = response.content.strip()
 
             if "```json" in content:

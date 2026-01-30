@@ -3,7 +3,7 @@ import time
 import asyncio
 from typing import AsyncIterator
 
-from src._infrastructure.llm.application.broker import get_model_broker
+from src._infrastructure.llm.application.broker import model_broker
 from src._infrastructure.llm.domain.base import BaseLLM, LLMResponse, ModelResponse
 from src._infrastructure.llm.domain.requests import LLMRequest, ModelRequest
 from src._shared.tracing import traceable
@@ -22,13 +22,6 @@ class ModelClient:
     降级逻辑由 ModelBroker 内部管理，Client 不感知
     """
 
-    def __init__(self, storage=None):
-        self._storage = storage
-
-    def _get_broker(self):
-        """获取 broker 实例"""
-        return get_model_broker(storage=self._storage)
-
     @traceable(name="model_invoke", run_type="llm")
     async def invoke(self, request: ModelRequest) -> ModelResponse:
         """统一调用接口"""
@@ -42,7 +35,7 @@ class ModelClient:
                 start_time = time.perf_counter()
 
                 # Broker 内部处理健康追踪和降级
-                response = await self._get_broker().invoke(request)
+                response = await model_broker.invoke(request)
 
                 duration = time.perf_counter() - start_time
                 self._record_metrics(model, "invoke", duration, True)
@@ -76,7 +69,7 @@ class ModelClient:
 
         try:
             # 流式暂不支持降级追踪，直接获取实例
-            instance = await self._get_broker()._get_instance(model)
+            instance = await model_broker._get_instance(model)
             if not isinstance(instance, BaseLLM):
                 raise TypeError(f"Model {model} does not support streaming")
             async for chunk in instance.stream(request):
@@ -90,7 +83,7 @@ class ModelClient:
 
     def invalidate(self, model: str | None = None):
         """失效缓存"""
-        self._get_broker().invalidate(model)
+        model_broker.invalidate(model)
 
     @staticmethod
     def _record_metrics(model: str, method: str, duration: float, success: bool):
@@ -102,13 +95,12 @@ class ModelClient:
             logger.info(f"[Model Metrics] {model} | {method} | {status}")
 
 
-# 全局唯一无状态单例（将在启动时注入 storage）
-model_client = None
+model_client = ModelClient()
 
-
-def get_model_client(storage=None) -> ModelClient:
+# 全局唯一示例
+def get_model_client() -> ModelClient:
     """获取全局 ModelClient 实例"""
     global model_client
     if model_client is None:
-        model_client = ModelClient(storage=storage)
+        model_client = ModelClient()
     return model_client

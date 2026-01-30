@@ -6,7 +6,8 @@ import re
 from typing import Dict, Any, Optional
 
 from src._infrastructure.database import async_session
-from src._infrastructure.llm import LLMRequest, get_model_client
+from src._infrastructure.llm import LLMRequest
+from src._infrastructure.llm.application.client import model_client
 from src._shared.domain import ChatMessage
 from src._shared.kernel.context_var import get_current_user_id
 from src._shared.utils.logger import get_logger
@@ -136,7 +137,7 @@ Note: This tool analyzes the entire conversation history and extracts valuable c
                 model=model,
                 messages=[ChatMessage.user(prompt)],
             )
-            response = await get_model_client().chat(request)
+            response = await model_client.chat(request)
 
             if response.usage:
                 await usage_service.record(

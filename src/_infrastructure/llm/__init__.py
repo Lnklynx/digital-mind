@@ -22,13 +22,12 @@ Usage:
     response = await model_client.invoke(ASRRequest(model="paraformer-8k-v2", audio_data=audio_bytes))
 """
 
-from .application.client import get_model_client, ModelClient
+from .application.client import ModelClient
 from .domain.base import BaseProvider, BaseLLM, BaseASR, LLMResponse, ModelResponse
 from .domain.requests import LLMRequest, ASRRequest, VisionRequest, ModelRequest
 from .domain.messages import ChatMessage, ToolCall
 
 __all__ = [
-    "get_model_client",
     "ModelClient",
     "BaseProvider",
     "BaseLLM",
@@ -42,4 +41,3 @@ __all__ = [
     "ChatMessage",
     "ToolCall",
 ]
-

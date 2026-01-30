@@ -4,13 +4,6 @@ Agent作为入口，委托核心执行逻辑给AgentExecutor领域服务。
 """
 from typing import TYPE_CHECKING
 
-from src.agent_core.agent.config.schema import AgentConfig
-from src.agent_core.agent.domain.result import AgentResult
-from src.agent_core.agent.domain.task import AgentTask
-from src.agent_core.agent.infrastructure.executor import AgentExecutor
-from src.agent_core.agent.infrastructure.protocols import ExecutionCallbacks, ExecutionServices
-from src._infrastructure.llm import LLMResponse, get_model_client
-from src._shared.domain import ChatMessage
 from src._infrastructure.event import (
     AgentThoughtData,
     EventMetadata,
@@ -23,14 +16,22 @@ from src._infrastructure.event import (
     UsageMeta,
     event_bus,
 )
-from src.usage.application.usage_service import usage_service
+from src._infrastructure.llm import LLMResponse
+from src._infrastructure.llm.application.client import model_client
+from src._shared.domain import ChatMessage
 from src._shared.utils.logger import get_logger
+from src.agent_core.agent.config.schema import AgentConfig
+from src.agent_core.agent.domain.result import AgentResult
+from src.agent_core.agent.domain.task import AgentTask
+from src.agent_core.agent.infrastructure.executor import AgentExecutor
+from src.agent_core.agent.infrastructure.protocols import ExecutionCallbacks, ExecutionServices
+from src.conversation.application import ConversationService
+from src.usage.application.usage_service import usage_service
 
 if TYPE_CHECKING:
     from src.agent_core.context.application.context_service import ContextService
     from src.agent_core.tools.core.registry import ToolRegistry
     from src.agent_core.agent.infrastructure.prompt_builder import PromptBuilder
-    from src.conversation import ConversationService
 
 logger = get_logger(__name__)
 
@@ -67,7 +68,7 @@ class Agent:
         self._executor = AgentExecutor(config=config)
 
         # 创建 LLM 客户端
-        self._llm_client = get_model_client()
+        self._llm_client = model_client
 
         logger.info(f"Agent初始化完成: {config.agent_id}")
 
@@ -206,7 +207,7 @@ class Agent:
 
                 try:
                     await agent._conversation_service.add_chat_message(
-                        conversation_id, 
+                        conversation_id,
                         message,
                         reasoning_content=reasoning_content
                     )

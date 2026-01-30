@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from src._infrastructure.llm.application.client import model_client
 from src._shared.utils.logger import get_logger
 from src._shared.utils.token_counter import count_message_tokens
 
@@ -276,7 +277,7 @@ class HistoryCompressionStrategy(CompressionStrategy):
 
         # 使用LLM生成结构化摘要
         try:
-            from src._infrastructure.llm import LLMRequest, get_model_client
+            from src._infrastructure.llm import LLMRequest
             from src._shared.domain import ChatMessage
 
             # 使用结构化摘要 prompt
@@ -313,7 +314,7 @@ class HistoryCompressionStrategy(CompressionStrategy):
                 temperature=0.3,
                 max_tokens=800,
             )
-            response = await get_model_client().chat(request)
+            response = await model_client.chat(request)
             new_summary = response.content.strip()
 
             # 智能合并已有摘要
@@ -348,7 +349,7 @@ class HistoryCompressionStrategy(CompressionStrategy):
         logger.info(f"摘要合并后超长({len(combined)}字符)，重新生成精简摘要")
 
         try:
-            from src._infrastructure.llm import LLMRequest, get_model_client
+            from src._infrastructure.llm import LLMRequest
             from src._shared.domain import ChatMessage
 
             merge_prompt = f"""请将以下两段摘要合并为一个精简的摘要，保留最重要的信息。
@@ -373,7 +374,7 @@ class HistoryCompressionStrategy(CompressionStrategy):
                 temperature=0.3,
                 max_tokens=600,
             )
-            response = await get_model_client().chat(request)
+            response = await model_client.chat(request)
             return response.content.strip()
 
         except Exception as e:
