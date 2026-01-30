@@ -92,21 +92,33 @@ class WebSearchTool(Tool):
     """Web search tool - using SearXNG"""
 
     name = "web_search"
-    description = (
-        "Search the internet for real-time information using SearXNG. "
-        "Use this when you need current data, news, or information "
-        "not in your knowledge base."
-    )
+    description = """Search the internet for real-time information using SearXNG search engine.
+
+Use cases:
+- Query latest news and current events
+- Get real-time data and statistics
+- Search technical documentation and tutorials
+- Find product information and reviews
+- Get information not available in the knowledge base
+
+Features:
+- Aggregates results from multiple search engines
+- Privacy-focused, no tracking
+- Supports multilingual search"""
+
     parameters = {
         "type": "object",
         "properties": {
             "query": {
                 "type": "string",
-                "description": "Search keywords"
+                "description": "Search keywords or question. Use specific, clear keywords for better results. Example: 'Python asyncio tutorial' or '2024 AI development trends'"
             },
             "num_results": {
                 "type": "integer",
-                "description": "Number of results to return (max 10)"
+                "description": "Number of search results to return. Default 5, maximum 10. Recommended: 3-5 for quick queries, 8-10 for in-depth research",
+                "default": 5,
+                "minimum": 1,
+                "maximum": 10
             }
         },
         "required": ["query"]

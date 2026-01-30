@@ -2,22 +2,20 @@
 
 负责从配置构建完整的Agent实例，包括所有依赖组件。
 """
-from typing import TYPE_CHECKING
 
 from src._shared.utils.logger import get_logger
 from src.agent_core.agent.application.agent import Agent
 from src.agent_core.agent.config.schema import AgentConfig
 from src.agent_core.agent.infrastructure.persistence.agent_config_repo import AgentConfigRepositoryImpl
 from src.agent_core.agent.infrastructure.prompt_builder import PromptBuilder
-from src.agent_core.context import ContextManager
-from src.agent_core.context.domain.compression import SummaryCompressionStrategy
+from src.agent_core.context import ContextService
+from src.agent_core.context.domain.compression import HistoryCompressionStrategy
+from src.agent_core.context.domain.summarization import ToolResultSummarizationStrategy
+from src.agent_core.context.infrastructure.llm_adapter import LLMAdapter
 from src.agent_core.context.types import ContextConfig
 from src.agent_core.memory.application.memory_service import MemoryApplicationService
 from src.agent_core.tools.core.registry import ToolRegistry
 from src.conversation.application.conversation_service import convo_service
-
-if TYPE_CHECKING:
-    from src.conversation import ConversationService
 
 logger = get_logger(__name__)
 
@@ -40,7 +38,6 @@ class AgentFactory:
         """初始化Agent工厂
 
         """
-        self._conversation_service = convo_service
         self._config_repository = AgentConfigRepositoryImpl()
 
         logger.info("AgentFactory初始化完成")
@@ -49,6 +46,23 @@ class AgentFactory:
     def _vector_store(self):
         from src._infrastructure.embedding.infrastructure.persistence.vector_store import get_vector_store
         return get_vector_store()
+
+    @property
+    def _sandbox_manager(self):
+        """获取沙箱管理器实例
+
+        Returns:
+            SandboxSessionManager 或 None
+        """
+        try:
+            # 尝试从 FastAPI app.state 获取
+            from app import app
+            if hasattr(app, 'state') and hasattr(app.state, 'sandbox_manager'):
+                return app.state.sandbox_manager
+        except Exception:
+            pass
+
+        return None
 
     async def create(
             self,
@@ -71,32 +85,26 @@ class AgentFactory:
         # 1. 加载配置
         config = await self._load_config(agent_id)
 
-        # 2. 构建上下文管理器（Agent专属）
-        context_manager = self._build_context_manager(config)
+        # 2. 构建上下文服务（Agent专属）
+        context_service = self._build_context_manager(config)
 
         # 3. 构建记忆服务（Agent专属，可选）
         memory_service = await self._build_memory_service(config, user_id)
 
         # 4. 构建工具注册表（Agent专属）
-        tool_registry = await self._build_tool_registry(config, context_manager, user_id, conversation_id)
+        tool_registry = await self._build_tool_registry(config, context_service, user_id, conversation_id)
 
         # 5. 构建Prompt构建器
         prompt_builder = self._build_prompt_builder(config, memory_service)
 
-        # 6. 获取会话服务（使用注入的或创建新的）
-        conversation_service = self._conversation_service
-        if conversation_service is None:
-            from src.conversation import ConversationService
-            conversation_service = ConversationService()
-
-        # 7. 组装Agent
+        # 6. 组装Agent
         agent = Agent(
             config=config,
-            context_service=context_manager,
+            context_service=context_service,
             memory_service=memory_service,
             tool_registry=tool_registry,
             prompt_builder=prompt_builder,
-            conversation_service=conversation_service,
+            conversation_service=convo_service,
         )
 
         logger.info(f"Agent创建完成 | agent_id: {agent_id}")
@@ -132,14 +140,14 @@ class AgentFactory:
             name="Default Agent",
         )
 
-    def _build_context_manager(self, config: AgentConfig) -> ContextManager:
+    def _build_context_manager(self, config: AgentConfig) -> ContextService:
         """构建上下文服务（Agent专属）
 
         Args:
             config: Agent配置
 
         Returns:
-            ContextManager实例
+            ContextService实例
         """
         # 使用配置中的上下文设置
         agent_context_config = config.context
@@ -152,7 +160,7 @@ class AgentFactory:
         )
 
         # 创建压缩策略
-        compression_strategy = SummaryCompressionStrategy(
+        compression_strategy = HistoryCompressionStrategy(
             threshold=0.8  # 当使用率超过80%时触发压缩
         )
 
@@ -165,24 +173,26 @@ class AgentFactory:
             max_connections=settings.redis_max_connections,
         )
 
-        # 创建工具结果摘要器（使用配置中的模型）
-        from src.agent_core.context.infrastructure.summarizer import ToolResultSummarizer
-        tool_summarizer = ToolResultSummarizer(model=agent_context_config.model)
+        # 创建工具结果摘要策略（使用配置中的模型）
+        llm_adapter = LLMAdapter(model=agent_context_config.model)
+        tool_summarization_strategy = ToolResultSummarizationStrategy(
+            llm_port=llm_adapter
+        )
 
-        # 创建Agent专属的ContextManager
-        context_manager = ContextManager(
+        # 创建Agent专属的ContextService
+        context_service = ContextService(
             config=context_config,
             compression_strategy=compression_strategy,
             warm_store=warm_store,
-            tool_summarizer=tool_summarizer,
+            tool_summarization_strategy=tool_summarization_strategy,
         )
 
         logger.info(
-            f"ContextManager创建完成 | "
+            f"ContextService创建完成 | "
             f"max_hot: {context_config.max_hot_tokens}"
         )
 
-        return context_manager
+        return context_service
 
     async def _build_memory_service(
             self,
@@ -233,7 +243,7 @@ class AgentFactory:
     async def _build_tool_registry(
             self,
             config: AgentConfig,
-            context_manager: ContextManager,
+            context_service: ContextService,
             user_id: str | None = None,
             conversation_id: str | None = None,
     ) -> ToolRegistry:
@@ -241,7 +251,7 @@ class AgentFactory:
 
         Args:
             config: Agent配置
-            context_manager: 上下文管理器
+            context_service: 上下文服务
             user_id: 用户ID（用于加载用户自定义工具）
             conversation_id: 会话UID
 
@@ -260,10 +270,16 @@ class AgentFactory:
             else list(TOOL_NAME_MAP.keys())
         )
 
+        # 获取沙箱管理器
         # 注册内置工具
         for tool_name in builtin_tool_names:
             try:
-                tool = get_builtin_tool(tool_name, context_manager, None)
+                tool = get_builtin_tool(
+                    tool_name,
+                    context_service,
+                    None,
+                    conversation_id,
+                )
                 if tool:
                     tool_registry.register(tool)
                     logger.info(f"注册内置工具: {tool_name}")

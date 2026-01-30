@@ -15,17 +15,17 @@ class ToolRegistry:
     1. 注册工具
     2. 获取工具
     3. 转换为LangGraph可用的格式
-    4. 注入ContextManager到需要的工具
+    4. 注入ContextService到需要的工具
     """
 
-    def __init__(self, context_manager: "ContextManager | None" = None):
+    def __init__(self, context_service: "ContextService | None" = None):
         """初始化工具注册表
 
         Args:
-            context_manager: 上下文管理器（注入到需要的工具）
+            context_service: 上下文服务（注入到需要的工具）
         """
         self._tools: dict[str, Tool] = {}
-        self._context_manager = context_manager
+        self._context_service = context_service
 
     def register(self, tool: Tool) -> None:
         """注册工具
@@ -104,13 +104,13 @@ class ToolRegistry:
         ]
 
     @property
-    def context_manager(self) -> "ContextManager | None":
-        """提供给工具访问上下文管理器
+    def context_service(self) -> "ContextService | None":
+        """提供给工具访问上下文服务
 
         Returns:
-            上下文管理器实例
+            上下文服务实例
         """
-        return self._context_manager
+        return self._context_service
 
     def __len__(self) -> int:
         """返回工具数量"""

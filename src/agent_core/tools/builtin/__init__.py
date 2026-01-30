@@ -1,11 +1,14 @@
 """内置工具模块"""
+from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
 from .ask_user import AskUserTool
 from .context_retrieve import ContextRetrieveTool
 from .kb_search import KnowledgeBaseSearchTool
 from .save_to_kb import SaveToKnowledgeBaseTool
 from .web_search import WebSearchTool
 from .web_fetch import UrlFetchTool
-from .code_execution import CodeExecutionTool, ShellExecutionTool
+from .code_execution import CodeExecutionTool
+from .shell_execution import ShellExecutionTool
+from .browser_use import BrowserUseTool
 
 BUILTIN_TOOLS = [
     AskUserTool,
@@ -16,6 +19,7 @@ BUILTIN_TOOLS = [
     UrlFetchTool,
     CodeExecutionTool,
     ShellExecutionTool,
+    BrowserUseTool,
 ]
 
 # 工具名称映射
@@ -26,24 +30,25 @@ TOOL_NAME_MAP = {
     "save_to_kb": SaveToKnowledgeBaseTool,
     # "web_search": WebSearchTool,
     # "url_fetch": UrlFetchTool,
+    "browser_use": BrowserUseTool,
     "code_execution": CodeExecutionTool,
     "shell_execution": ShellExecutionTool,
 }
 
 
 def get_builtin_tool(
-    tool_name: str,
-    context_manager=None,
-    session_id: str | None = None,
-    sandbox_service=None,
+        tool_name: str,
+        context_service=None,
+        session_id: str | None = None,
+        conversation_id: str | None = None,
 ):
     """根据名称获取内置工具实例
 
     Args:
         tool_name: 工具名称
-        context_manager: 上下文管理器（注入到需要的工具）
+        context_service: 上下文服务（注入到需要的工具）
         session_id: 保留参数（兼容性）
-        sandbox_service: 沙箱服务（注入到沙箱工具）
+        conversation_id: 会话ID（沙箱工具必需）
 
     Returns:
         工具实例或None
@@ -52,13 +57,16 @@ def get_builtin_tool(
     if not tool_class:
         return None
 
-    # 特殊处理需要context_manager的工具
-    if tool_name == "context_retrieve" and context_manager:
-        return tool_class(context_manager)
+    # 特殊处理需要context_service的工具
+    if tool_name == "context_retrieve" and context_service:
+        return tool_class(context_service)
 
-    # 特殊处理需要sandbox_service的工具
-    if tool_name in ["code_execution", "shell_execution"] and sandbox_service:
-        return tool_class(sandbox_service)
+    # 特殊处理需要sandbox的工具
+    if tool_name in ["code_execution", "shell_execution", "browser_use"]:
+        if conversation_id:
+            return tool_class(conversation_id=conversation_id, )
+        # 如果都没有，跳过这些工具
+        return None
 
     # 其他工具不需要额外参数
     return tool_class()
@@ -73,6 +81,7 @@ __all__ = [
     "UrlFetchTool",
     "CodeExecutionTool",
     "ShellExecutionTool",
+    "BrowserUseTool",
     "BUILTIN_TOOLS",
     "get_builtin_tool",
 ]

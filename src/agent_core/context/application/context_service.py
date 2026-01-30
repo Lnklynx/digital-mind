@@ -1,25 +1,22 @@
-"""上下文管理器
+"""上下文服务
 
-与Agent绑定的服务对象，负责管理会话上下文数据。
+与Agent绑定的应用服务，负责管理会话上下文数据。
 不同Agent可以配置不同的管理策略。
 """
-from typing import TYPE_CHECKING
-
 from src.agent_core.context.domain.compression import CompressionStrategy, CompressionResult
-from src.agent_core.context.infrastructure.summarizer import ToolResultSummarizer
+from src.agent_core.context.domain.summarization import SummarizationStrategy
 from src.agent_core.context.types import ContextConfig
 from src._shared.utils.logger import get_logger
 
-if TYPE_CHECKING:
-    from src._shared.domain import ChatMessage
+from src._shared.domain import ChatMessage
 
 logger = get_logger(__name__)
 
 
-class ContextManager:
-    """上下文管理器
+class ContextService:
+    """上下文服务
 
-    与Agent绑定的服务对象，负责管理会话上下文数据。
+    与Agent绑定的应用服务，负责管理会话上下文数据。
     不同Agent可以配置不同的管理策略。
     """
 
@@ -28,23 +25,23 @@ class ContextManager:
             config: ContextConfig,
             compression_strategy: CompressionStrategy,
             warm_store: "WarmStore | None" = None,
-            tool_summarizer: ToolResultSummarizer | None = None,
+            tool_summarization_strategy: SummarizationStrategy | None = None,
     ):
-        """初始化上下文管理器
+        """初始化上下文服务
 
         Args:
             config: 上下文配置
             compression_strategy: 压缩策略
             warm_store: Warm存储（可选）
-            tool_summarizer: 工具结果摘要器（可选）
+            tool_summarization_strategy: 工具结果摘要策略（可选）
         """
         self._config = config
         self._compression = compression_strategy
         self._warm_store = warm_store
-        self._tool_summarizer = tool_summarizer
+        self._tool_summarization = tool_summarization_strategy
 
         logger.info(
-            f"ContextManager初始化完成 | "
+            f"ContextService初始化完成 | "
             f"max_hot_tokens: {config.max_hot_tokens}, "
             f"compression_enabled: {config.compression_enabled}"
         )
@@ -64,15 +61,12 @@ class ContextManager:
             压缩结果
         """
         if not self._config.compression_enabled:
-            # 如果未启用压缩，直接返回原消息
-            from src.agent_core.context.domain.compression import CompressionResult
             return CompressionResult(
                 compressed_messages=messages,
                 original_count=len(messages),
                 compressed_count=len(messages),
             )
 
-        # 委托给压缩策略
         result = await self._compression.compress(
             messages=messages,
             current_query=current_query,
@@ -87,37 +81,6 @@ class ContextManager:
 
         return result
 
-    async def compress_context(
-            self,
-            conversation_id: str,
-            messages: list["ChatMessage"],
-            current_query: str = "",
-            task_id: str | None = None,
-    ):
-        """压缩上下文（兼容旧接口）
-
-        Args:
-            conversation_id: 会话UID
-            messages: 消息列表
-            current_query: 当前查询
-            task_id: 任务ID
-
-        Returns:
-            压缩结果（旧格式）
-        """
-        # 调用新接口
-        result = await self.compress_if_needed(messages, current_query)
-
-        # 转换为旧格式
-        from src.agent_core.context.infrastructure.compressor.base import CompressionResult as OldCompressionResult
-        return OldCompressionResult(
-            messages=result.compressed_messages,
-            compressed_ids=[],
-            summary_content=result.compression_summary,
-            did_compress=result.original_count != result.compressed_count,
-            context_exhausted=result.context_exhausted,
-        )
-
     async def store_tool_result(
             self,
             conversation_id: str,
@@ -126,6 +89,8 @@ class ContextManager:
             source_tool: str | None = None,
     ):
         """存储工具结果到Warm存储
+
+        使用工具特定的压缩配置生成摘要。
 
         Args:
             conversation_id: 会话UID
@@ -136,10 +101,14 @@ class ContextManager:
         Returns:
             ContentRef对象
         """
+        from src.agent_core.context.types import get_tool_compression_config
+
+        compression_config = get_tool_compression_config(source_tool or "")
+        max_summary = compression_config.get("max_summary", 600)
+
         if not self._warm_store:
-            # 如果没有warm_store，返回简单的摘要
             from src.agent_core.context.types import ContentRef, ContextTier
-            summary = full_content[:300] + "..." if len(full_content) > 300 else full_content
+            summary = full_content[:max_summary] + "..." if len(full_content) > max_summary else full_content
             return ContentRef(
                 ref_id=f"ref_{tool_call_id}",
                 tier=ContextTier.WARM,
@@ -147,7 +116,6 @@ class ContextManager:
                 summary=summary,
             )
 
-        # 使用warm_store存储
         import uuid
         from src.agent_core.context.types import ContentRef, ContextTier, WarmContent
 
@@ -163,14 +131,15 @@ class ContextManager:
         )
         await self._warm_store.put(key, warm_content, self._config.session_ttl_seconds)
 
-        # 生成摘要
-        if len(full_content) <= 300:
+        if len(full_content) <= max_summary:
             summary = full_content
-        elif self._tool_summarizer:
-            summary = await self._tool_summarizer.summarize(full_content, conversation_id, None)
+        elif self._tool_summarization:
+            summary = await self._tool_summarization.summarize(full_content, tool_name=source_tool)
+            if len(summary) > max_summary:
+                summary = summary[:max_summary] + "..."
             summary = f"{summary}\n[完整内容可通过 context_retrieve(action=\"get\", ref_id=\"{ref_id}\") 查询]"
         else:
-            summary = full_content[:300] + f"...\n[完整内容可通过 context_retrieve(action=\"get\", ref_id=\"{ref_id}\") 查询]"
+            summary = full_content[:max_summary] + f"...\n[完整内容可通过 context_retrieve(action=\"get\", ref_id=\"{ref_id}\") 查询]"
 
         return ContentRef(
             ref_id=ref_id,
@@ -256,7 +225,7 @@ class ContextManager:
         """
         if not self._warm_store:
             from src.agent_core.context.types import ContentRef, ContextTier
-            summary = full_content[:300] + "..." if len(full_content) > 300 else full_content
+            summary = full_content[:600] + "..." if len(full_content) > 600 else full_content
             return ContentRef(
                 ref_id=f"ref_resource_{resource_id}",
                 tier=ContextTier.WARM,
@@ -281,13 +250,12 @@ class ContextManager:
         )
         await self._warm_store.put(key, warm_content, self._config.session_ttl_seconds)
 
-        # 生成摘要
-        if len(full_content) <= 300:
+        if len(full_content) <= 600:
             summary = full_content
-        elif self._tool_summarizer:
-            summary = await self._tool_summarizer.summarize(full_content, conversation_id, task_id)
+        elif self._tool_summarization:
+            summary = await self._tool_summarization.summarize(full_content, tool_name="resource_upload")
         else:
-            summary = full_content[:300] + "..."
+            summary = full_content[:600] + "..."
 
         return ContentRef(
             ref_id=ref_id,
@@ -296,3 +264,7 @@ class ContextManager:
             summary=summary,
             metadata={"filename": filename, "resource_id": resource_id},
         )
+
+
+# 兼容性别名
+ContextManager = ContextService

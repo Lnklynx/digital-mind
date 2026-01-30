@@ -12,20 +12,33 @@ class UrlFetchTool(Tool):
     """Fetch URL content"""
 
     name = "url_fetch"
-    description = (
-        "Fetch and read content from a URL. "
-        "Supports web pages (extracts text) and plain text files."
-    )
+    description = """Fetch and read content from a specified URL.
+
+Use cases:
+- Read web articles and blog content
+- Get API documentation and technical docs
+- Download plain text file content
+- Extract key information from web pages
+
+Features:
+- Automatically extracts plain text from HTML pages
+- Supports automatic redirect following
+- Controllable content length
+- 30-second timeout protection"""
+
     parameters = {
         "type": "object",
         "properties": {
             "url": {
                 "type": "string",
-                "description": "The URL to fetch"
+                "description": "URL address to fetch content from. Supports http:// and https:// protocols. If protocol is omitted, https:// will be added automatically. Example: 'https://example.com/article' or 'example.com/page'"
             },
             "max_length": {
                 "type": "integer",
-                "description": "Maximum content length to return"
+                "description": "Maximum number of characters to return. Content exceeding this length will be truncated. Default 8000 characters, recommended range 1000-20000",
+                "default": 8000,
+                "minimum": 100,
+                "maximum": 50000
             }
         },
         "required": ["url"]
@@ -48,7 +61,7 @@ class UrlFetchTool(Tool):
         try:
             async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
                 response = await client.get(url, headers={
-                    "User-Agent": "Mozilla/5.0 (compatible; NotesBot/1.0)"
+                    "User-Agent": "Mozilla/5.0 (compatible; DigitalMindBot/1.0)"
                 })
                 response.raise_for_status()
 

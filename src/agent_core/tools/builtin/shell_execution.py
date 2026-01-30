@@ -1,19 +1,17 @@
 """Shell 执行工具 - 在沙箱环境中执行 Shell 命令"""
 
+import json
+
 from src._shared.utils.logger import get_logger
+from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
+from ..core.tool import Tool
 from ..context import ToolResult
-from .sandbox_base import SandboxExecutionTool
 
 logger = get_logger(__name__)
 
 
-class ShellExecutionTool(SandboxExecutionTool):
-    """在隔离沙箱中执行 Shell 命令
-
-    与 CodeExecutionTool 的区别：
-    - 直接执行 Shell 命令，支持管道和重定向
-    - 网络访问可配置
-    """
+class ShellExecutionTool(Tool):
+    """在隔离沙箱中执行 Shell 命令"""
 
     name = "shell_execution"
     description = """Execute shell commands in a sandboxed environment.
@@ -52,18 +50,43 @@ Constraints:
         "required": ["command"]
     }
 
+    def __init__(
+            self,
+            conversation_id: str,
+    ):
+        self._conversation_id = conversation_id
+
     async def execute(
-        self,
-        command: str,
-        timeout: int = 60,
-        allow_network: bool = False,
-        **kwargs
+            self,
+            command: str,
+            timeout: int = 60,
+            allow_network: bool = False,
+            **kwargs
     ) -> ToolResult:
         """执行 Shell 命令"""
-        logger.info(f"执行 Shell 命令 | conversation={self._conversation_id}")
-
         try:
-            return await self._run_in_sandbox(command, timeout, allow_network)
+            sandbox_service = await SandboxCompositionRoot.get_service()
+            result = await sandbox_service.execute_in_session(
+                conversation_id=self._conversation_id,
+                command=command,
+                timeout=timeout,
+                allow_network=allow_network,
+            )
+
+            output = result.stdout or "(无输出)" if result.success else f"[错误] {result.error or '执行失败'}"
+            if result.stderr:
+                output += f"\n[stderr] {result.stderr}"
+
+            return ToolResult(
+                output=output,
+                raw_output=json.dumps({
+                    "success": result.success,
+                    "stdout": result.stdout,
+                    "stderr": result.stderr,
+                    "error": result.error,
+                }, ensure_ascii=False)
+            )
+
         except Exception as e:
             logger.error(f"命令执行异常: {e}")
             return ToolResult(output=f"[异常] {e}")

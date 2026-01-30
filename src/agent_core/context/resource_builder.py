@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from src._shared.utils.logger import get_logger
 
 if TYPE_CHECKING:
-    from src.agent_core.context.application.context_manager import ContextManager
+    from src.agent_core.context.application.context_service import ContextService
     from src.resource.infrastructure.persistence.models import Resource
 
 logger = get_logger(__name__)
@@ -143,7 +143,7 @@ class ResourceContextBuilder:
         resources: list["Resource"],
         conversation_id: str,
         task_id: str,
-        context_service: "ContextManager | None" = None,
+        context_service: "ContextService | None" = None,
         document_extractor=None,
     ) -> ResourceContext:
         """构建资源上下文
@@ -186,7 +186,7 @@ class ResourceContextBuilder:
         resource: "Resource",
         conversation_id: str,
         task_id: str,
-        context_service: "ContextManager | None",
+        context_service: "ContextService | None",
         document_extractor,
     ) -> ResourceContextItem:
         """处理单个资源"""
@@ -294,7 +294,7 @@ class ResourceContextBuilder:
         resource: "Resource",
         content: str,
         conversation_id: str,
-        context_service: "ContextManager",
+        context_service: "ContextService",
     ) -> ResourceContextItem:
         """将大文档存入Warm Context"""
         try:

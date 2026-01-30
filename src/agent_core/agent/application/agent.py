@@ -27,7 +27,7 @@ from src.usage.application.usage_service import usage_service
 from src._shared.utils.logger import get_logger
 
 if TYPE_CHECKING:
-    from src.agent_core.context.application.context_manager import ContextManager
+    from src.agent_core.context.application.context_service import ContextService
     from src.agent_core.tools.core.registry import ToolRegistry
     from src.agent_core.agent.infrastructure.prompt_builder import PromptBuilder
     from src.conversation import ConversationService
@@ -49,7 +49,7 @@ class Agent:
     def __init__(
             self,
             config: AgentConfig,
-            context_service: "ContextManager",
+            context_service: "ContextService",
             memory_service: "MemoryService | None",
             tool_registry: "ToolRegistry",
             prompt_builder: "PromptBuilder",
@@ -76,7 +76,7 @@ class Agent:
         return self._config
 
     @property
-    def context(self) -> "ContextManager":
+    def context(self) -> "ContextService":
         return self._context
 
     @property

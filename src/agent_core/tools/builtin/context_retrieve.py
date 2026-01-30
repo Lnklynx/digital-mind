@@ -8,73 +8,87 @@ from src.agent_core.tools.context import ToolExecutionContext, ToolResult
 from src.agent_core.context.types import WarmContent
 
 if TYPE_CHECKING:
-    from src.agent_core.context import ContextManager
+    from src.agent_core.context import ContextService
 
 
 class ContextRetrieveTool(Tool):
     """上下文检索工具
 
-    通过依赖注入获取ContextManager引用，避免直接持有会话数据。
+    通过依赖注入获取ContextService引用，避免直接持有会话数据。
     """
 
     name = "context_retrieve"
-    description = """Retrieve externally stored large content (tool results, attachments, web page source, etc.).
+    description = """Retrieve large content stored in external context (tool outputs, attachments, web page source, etc.).
 
-Use this tool to get full content when summaries are insufficient for the task.
+Use cases:
+- Get full content when summaries are insufficient for the task
+- View detailed output from tool executions
+- Read uploaded file content
+- Retrieve web page source code
 
-【Actions】
-- list: List all available references (discover what content is available)
-- peek: Quick preview of head and tail (understand structure, good for code/logs)
+Available actions:
+- list: List all available external references (discover what content is available)
+- peek: Quick preview of content head and tail (understand structure, good for code/logs)
 - search: Keyword search to locate content (returns match positions and context)
 - get: Extract content by offset (precise reading)
 
-【Parameters】
+Parameters:
 - action: Action type (required)
 - ref_id: Reference ID (required for peek/search/get, not needed for list)
-- keyword: Search term (required for search)
+- keyword: Search keyword (required for search)
 - offset/limit/line_mode: Extraction parameters (optional for get)
 
-【Examples】
-- With ref_id: context_retrieve(action="peek", ref_id="ref_xxx")
-- To discover content: context_retrieve(action="list")"""
+Usage examples:
+- Discover content: context_retrieve(action="list")
+- Preview content: context_retrieve(action="peek", ref_id="ref_xxx")
+- Search content: context_retrieve(action="search", ref_id="ref_xxx", keyword="error")
+- Read content: context_retrieve(action="get", ref_id="ref_xxx", offset=0, limit=2000)"""
+
     parameters = {
         "type": "object",
         "properties": {
             "action": {
                 "type": "string",
-                "description": "Action type: list|peek|search|get"
+                "description": "Action type. Options: list (list all references), peek (preview head/tail), search (keyword search), get (extract content)",
+                "enum": ["list", "peek", "search", "get"]
             },
             "ref_id": {
                 "type": "string",
-                "description": "Reference ID (not needed for list, required for other actions)"
+                "description": "Reference ID. Not needed for list action, required for other actions. Format is usually 'ref_xxx', can be obtained via list action"
             },
             "keyword": {
                 "type": "string",
-                "description": "Search keyword (only for search action)"
+                "description": "Search keyword. Only used for search action. Supports case-insensitive text matching"
             },
             "offset": {
                 "type": "integer",
-                "description": "Character offset (optional for get action)"
+                "description": "Character offset. Used for get action, specifies where to start reading. Default 0 (from beginning)",
+                "default": 0,
+                "minimum": 0
             },
             "limit": {
                 "type": "integer",
-                "description": "Number of characters to read (optional for get action)"
+                "description": "Number of characters to read. Used for get action, specifies how many characters to read. Default 2000, recommended range 500-5000",
+                "default": 2000,
+                "minimum": 100,
+                "maximum": 10000
             },
             "line_mode": {
                 "type": "boolean",
-                "description": "Whether to add line numbers (optional for get action)"
+                "description": "Whether to add line numbers. Used for get action, when true, adds line numbers before each line. Default true, suitable for reading code and logs",
+                "default": True
             }
         },
         "required": ["action"]
     }
 
-    def __init__(self, context_manager: "ContextManager"):
+    def __init__(self, context_service: "ContextService"):
         """初始化工具
 
         Args:
-            context_manager: 上下文管理器（依赖注入）
+            context_service: 上下文服务（依赖注入）
         """
-        self._context_manager = context_manager
+        self._context_service = context_service
 
     async def execute(self, ctx: ToolExecutionContext | None = None, **kwargs) -> str | ToolResult:
         if not ctx:
@@ -94,7 +108,7 @@ Use this tool to get full content when summaries are insufficient for the task.
             if not ref_id:
                 return ToolResult(output=f"错误: {action} 操作必须提供 ref_id 参数")
 
-            wc = await self._context_manager.resolve_ref(uid, ref_id)
+            wc = await self._context_service.resolve_ref(uid, ref_id)
             if wc is None:
                 return ToolResult(output=f"错误: 引用 ID [{ref_id}] 不存在或已过期")
 
@@ -118,7 +132,7 @@ Use this tool to get full content when summaries are insufficient for the task.
             return ToolResult(output=f"执行异常: {str(e)}")
 
     async def _do_list(self, uid: str) -> ToolResult:
-        refs = await self._context_manager.list_refs(uid)
+        refs = await self._context_service.list_refs(uid)
         if not refs:
             return ToolResult(output="当前无外部引用内容。")
 

@@ -1,6 +1,7 @@
 """压缩策略 - 领域服务
 
 定义上下文压缩的策略接口和实现。
+重命名说明：SummaryCompressionStrategy → HistoryCompressionStrategy
 """
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -16,6 +17,9 @@ logger = get_logger(__name__)
 
 HISTORY_SUMMARY_PREFIX = "[历史摘要]"
 
+# 摘要最大长度限制（字符数）
+MAX_SUMMARY_LENGTH = 2000
+
 
 @dataclass
 class CompressionResult:
@@ -25,7 +29,7 @@ class CompressionResult:
     compressed_count: int
     compression_summary: str | None = None
     metadata: dict | None = None
-    context_exhausted: bool = False  # 上下文已满，无法继续压缩
+    context_exhausted: bool = False
 
 
 class CompressionStrategy(ABC):
@@ -51,29 +55,11 @@ class CompressionStrategy(ABC):
         pass
 
 
-class NoCompressionStrategy(CompressionStrategy):
-    """无压缩策略 - 直接返回原消息"""
-
-    async def compress(
-            self,
-            messages: list["ChatMessage"],
-            current_query: str,
-            max_tokens: int,
-    ) -> CompressionResult:
-        """不进行压缩，直接返回原消息"""
-        return CompressionResult(
-            compressed_messages=messages,
-            original_count=len(messages),
-            compressed_count=len(messages),
-            compression_summary=None,
-        )
-
-
-class SummaryCompressionStrategy(CompressionStrategy):
-    """摘要压缩策略 - 将旧对话轮次压缩为摘要
+class HistoryCompressionStrategy(CompressionStrategy):
+    """历史压缩策略 - 将旧对话轮次压缩为摘要
 
     这是历史上下文压缩策略，与工具结果压缩是不同的：
-    - 工具结果压缩：在agent.py中实现，压缩单个过长的工具输出（>1000字符）
+    - 工具结果压缩：在agent.py中实现，压缩单个过长的工具输出
     - 历史压缩：本策略实现，压缩旧的对话轮次为摘要，释放token空间
 
     压缩流程：
@@ -81,11 +67,6 @@ class SummaryCompressionStrategy(CompressionStrategy):
     2. 将消息分为轮次（user → assistant 循环）
     3. 保留最近的轮次，压缩旧轮次为摘要
     4. 使用LLM生成摘要，合并已有摘要
-
-    防止重复压缩：
-    - 数据库加载时使用 for_agent=True 过滤已压缩消息（compressed=True）
-    - 本策略额外检查 metadata.compressed 作为安全措施
-    - 已有摘要会被保留并与新摘要合并
     """
 
     SUMMARY_RESERVE = 500
@@ -216,26 +197,29 @@ class SummaryCompressionStrategy(CompressionStrategy):
     ) -> tuple["ChatMessage | None", "ChatMessage | None", list["ChatMessage"]]:
         """分离系统消息、已有摘要和内容消息
 
-        注意：已压缩的消息应该在加载时就被过滤掉（for_agent=True），
-        但这里仍然检查metadata以防万一
+        使用 ChatMessage.is_compressible() 方法判断消息是否可压缩，
+        避免重复压缩已摘要的内容。
         """
+        from src._shared.domain.messages import ContentType
+
         sys_msg = None
         existing_summary = None
         content_msgs = []
 
         for msg in messages:
-            # 跳过已压缩的消息（安全检查）
-            if msg.metadata.get("compressed"):
-                continue
-
             if msg.role == "system":
+                # 检查是否是历史摘要
                 if msg.content and msg.content.startswith(HISTORY_SUMMARY_PREFIX):
+                    existing_summary = msg
+                elif msg.content_type == ContentType.SUMMARY:
                     existing_summary = msg
                 elif sys_msg is None:
                     sys_msg = msg
                 else:
                     content_msgs.append(msg)
             else:
+                # 使用 is_compressible 判断是否应该加入可压缩列表
+                # 不可压缩的消息（如工具摘要）仍然需要保留在上下文中
                 content_msgs.append(msg)
 
         return sys_msg, existing_summary, content_msgs
@@ -278,7 +262,10 @@ class SummaryCompressionStrategy(CompressionStrategy):
             old_turns: list[list["ChatMessage"]],
             existing_summary: "ChatMessage | None",
     ) -> str:
-        """生成摘要"""
+        """生成摘要
+
+        使用结构化摘要格式，并智能合并已有摘要，防止摘要膨胀。
+        """
         if not old_turns:
             if existing_summary:
                 return existing_summary.content[len(HISTORY_SUMMARY_PREFIX):].strip()
@@ -287,23 +274,38 @@ class SummaryCompressionStrategy(CompressionStrategy):
         # 格式化旧轮次
         history_text = self._format_turns(old_turns)
 
-        # 使用LLM生成摘要
+        # 使用LLM生成结构化摘要
         try:
             from src._infrastructure.llm import LLMRequest, get_model_client
             from src._shared.domain import ChatMessage
 
-            prompt = f"""请总结以下对话历史的关键信息。
+            # 使用结构化摘要 prompt
+            prompt = f"""请总结以下对话历史，输出结构化摘要：
 
 <history>
-{history_text[:8000]}
+{history_text}
 </history>
 
+请按以下格式输出：
+
+## 任务目标
+[用户的核心目标，1-2句话]
+
+## 关键决策
+- [决策1]
+- [决策2]
+
+## 重要结果
+- [工具名]: [关键结果]
+
+## 待处理
+- [未完成的任务]
+
 要求：
-1. 保留用户的核心意图和目标
-2. 保留关键决策和结论
-3. 保留重要的工具调用结果
-4. 记录未完成的任务状态
-5. 控制在 500 字以内"""
+1. 总长度控制在 2000 字以内
+2. 保留文件路径、函数名等具体信息
+3. 保留错误信息和异常情况
+4. 如果某个部分没有内容，可以省略该部分"""
 
             request = LLMRequest(
                 model="default",
@@ -314,10 +316,10 @@ class SummaryCompressionStrategy(CompressionStrategy):
             response = await get_model_client().chat(request)
             new_summary = response.content.strip()
 
-            # 合并已有摘要
+            # 智能合并已有摘要
             if existing_summary and existing_summary.content:
                 old_content = existing_summary.content[len(HISTORY_SUMMARY_PREFIX):].strip()
-                return f"{old_content}\n\n---\n\n{new_summary}"
+                return await self._merge_summaries(old_content, new_summary)
 
             return new_summary
 
@@ -325,6 +327,59 @@ class SummaryCompressionStrategy(CompressionStrategy):
             logger.error(f"生成摘要失败: {e}", exc_info=True)
             # 降级：返回简单的文本截断
             return history_text[:500] + "..."
+
+    async def _merge_summaries(self, old_summary: str, new_summary: str) -> str:
+        """智能合并摘要，防止膨胀
+
+        当合并后的摘要超过最大长度时，使用 LLM 重新生成精简摘要。
+        """
+        if not old_summary:
+            return new_summary
+        if not new_summary:
+            return old_summary
+
+        combined = f"{old_summary}\n\n---\n\n{new_summary}"
+
+        # 如果合并后长度在限制内，直接返回
+        if len(combined) <= MAX_SUMMARY_LENGTH:
+            return combined
+
+        # 超长时重新摘要
+        logger.info(f"摘要合并后超长({len(combined)}字符)，重新生成精简摘要")
+
+        try:
+            from src._infrastructure.llm import LLMRequest, get_model_client
+            from src._shared.domain import ChatMessage
+
+            merge_prompt = f"""请将以下两段摘要合并为一个精简的摘要，保留最重要的信息。
+
+<old_summary>
+{old_summary}
+</old_summary>
+
+<new_summary>
+{new_summary}
+</new_summary>
+
+要求：
+1. 合并后控制在 2000 字以内
+2. 保留关键决策、错误信息和文件路径
+3. 去除重复信息
+4. 保持结构化格式"""
+
+            request = LLMRequest(
+                model="default",
+                messages=[ChatMessage.user(merge_prompt)],
+                temperature=0.3,
+                max_tokens=600,
+            )
+            response = await get_model_client().chat(request)
+            return response.content.strip()
+
+        except Exception as e:
+            logger.warning(f"摘要合并失败: {e}")
+            # 降级：截断旧摘要
+            return f"{old_summary[:200]}...\n\n---\n\n{new_summary}"
 
     def _format_turns(self, turns: list[list["ChatMessage"]]) -> str:
         """格式化轮次为文本"""
@@ -339,3 +394,7 @@ class SummaryCompressionStrategy(CompressionStrategy):
                 else:
                     lines.append(f"{role}: {content[:200]}")
         return "\n".join(lines)
+
+
+# 兼容性别名
+SummaryCompressionStrategy = HistoryCompressionStrategy

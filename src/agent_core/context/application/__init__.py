@@ -1,6 +1,4 @@
 """上下文应用层"""
-from .context_manager import ContextManager
+from .context_service import ContextService, ContextManager
 
-__all__ = ["ContextManager"]
-
-
+__all__ = ["ContextService", "ContextManager"]

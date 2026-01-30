@@ -9,6 +9,7 @@ from src._infrastructure.llm import LLMRequest
 from src._shared.domain import ChatMessage
 from src._shared.tracing import traceable
 from src._shared.utils.logger import get_logger
+from src._shared.utils.token_counter import count_message_tokens
 from src.agent_core.agent.domain.execution_state import ExecutionState
 from src.agent_core.agent.domain.result import AgentResult, PendingUserInput
 from src.agent_core.agent.domain.task import AgentTask
@@ -201,6 +202,14 @@ class AgentExecutor:
             f"iteration: {iteration}/{self._config.max_iterations}"
         )
 
+        # === 按需压缩：只在 token 使用率超过阈值时触发 ===
+        messages = await self._compress_if_needed(
+            messages=messages,
+            conversation_id=conversation_id,
+            services=services,
+            callbacks=callbacks,
+        )
+
         # 构建系统prompt
         current_query = messages[-1].content if messages else ""
         system_prompt = await services.prompt_builder.build_system_prompt(
@@ -237,6 +246,82 @@ class AgentExecutor:
         )
 
         return response
+
+    async def _compress_if_needed(
+            self,
+            messages: list[ChatMessage],
+            conversation_id: str,
+            services: "ExecutionServices",
+            callbacks: "ExecutionCallbacks | None" = None,
+    ) -> list[ChatMessage]:
+        """按需压缩上下文
+
+        只在 token 使用率超过阈值时触发压缩，避免不必要的 LLM 调用。
+
+        Args:
+            messages: 消息列表
+            conversation_id: 会话UID
+            services: 执行服务
+            callbacks: 回调接口
+
+        Returns:
+            压缩后的消息列表（如果未压缩则返回原列表）
+        """
+        if not services.context_service:
+            return messages
+
+        # 估算当前 token 使用量
+        current_tokens = sum(count_message_tokens(msg.content) for msg in messages)
+        max_tokens = self._config.context.max_hot_tokens  # 默认 40000
+
+        # 只在超过阈值时压缩（默认 80%）
+        compression_threshold = 0.8
+        if current_tokens <= max_tokens * compression_threshold:
+            logger.debug(
+                f"上下文未超阈值，跳过压缩 | "
+                f"current: {current_tokens}, threshold: {int(max_tokens * compression_threshold)}"
+            )
+            return messages
+
+        logger.info(
+            f"上下文超过阈值，触发压缩 | "
+            f"current: {current_tokens}, threshold: {int(max_tokens * compression_threshold)}"
+        )
+
+        # 执行压缩
+        current_query = messages[-1].content if messages else ""
+        compression_result = await services.context_service.compress_if_needed(
+            messages=messages,
+            current_query=current_query,
+        )
+
+        # 处理上下文耗尽的情况
+        if compression_result.context_exhausted:
+            logger.warning(f"上下文已满，无法继续压缩 | conversation: {conversation_id}")
+            # 这里不抛异常，让调用方处理
+            # 可以通过 compression_result.context_exhausted 标志判断
+
+        # 如果执行了压缩，持久化结果
+        if (compression_result.original_count != compression_result.compressed_count
+                and compression_result.compression_summary
+                and callbacks):
+            # 通过回调持久化压缩结果
+            try:
+                from src.conversation.application.conversation_service import convo_service
+                await convo_service.persist_compression(
+                    conversation_id,
+                    compression_result.compression_summary,
+                    [],  # compressed_ids 在新架构中不再需要
+                )
+                logger.info(
+                    f"压缩结果已持久化 | "
+                    f"original: {compression_result.original_count}, "
+                    f"compressed: {compression_result.compressed_count}"
+                )
+            except Exception as e:
+                logger.warning(f"压缩结果持久化失败: {e}")
+
+        return compression_result.compressed_messages
 
     async def _execute_tools(
             self,
@@ -301,19 +386,26 @@ class AgentExecutor:
                         timeout=result.pending_user_input.timeout,
                     )
 
-                # 工具结果压缩：如果输出过长，存储到上下文并返回摘要
+                # 工具结果压缩：使用工具特定配置
+                from src.agent_core.context.types import get_tool_compression_config
+                compression_config = get_tool_compression_config(tool_name)
+                threshold = compression_config["threshold"]
+
+                is_compressed = False
                 if (
                         not result.skip_compression
                         and not result.ref_id
-                        and len(output) > 1000
+                        and len(output) > threshold
                         and services.context_service
                 ):
                     ref = await services.context_service.store_tool_result(
                         conversation_id, tool_call_id, output, source_tool=tool_name
                     )
                     output = ref.summary
+                    is_compressed = True
                     logger.info(
                         f"工具结果已压缩: {tool_name} | "
+                        f"阈值: {threshold}, "
                         f"原长度: {len(result.output or '')} -> 摘要长度: {len(output)}"
                     )
 
@@ -322,13 +414,20 @@ class AgentExecutor:
             except Exception as e:
                 logger.error(f"工具执行失败: {tool_name} | error: {e}", exc_info=True)
                 output = f"工具调用失败: {e}"
+                is_compressed = False
 
             # 发送工具结果事件
             if callbacks:
                 await callbacks.on_tool_end(task_id, tool_name, tool_call_id, tool_args, output)
 
-            # 构建tool消息
-            tool_msg = ChatMessage.tool(content=output, tool_call_id=tool_call_id)
+            # 构建tool消息，如果是压缩后的结果则标记为 TOOL_SUMMARY
+            from src._shared.domain.messages import ContentType
+            content_type = ContentType.TOOL_SUMMARY if is_compressed else ContentType.ORIGINAL
+            tool_msg = ChatMessage.tool(
+                content=output,
+                tool_call_id=tool_call_id,
+                content_type=content_type
+            )
 
             # 持久化
             if callbacks:

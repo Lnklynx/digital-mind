@@ -8,7 +8,7 @@ from typing import Protocol, TYPE_CHECKING
 if TYPE_CHECKING:
     from src._shared.domain import ChatMessage
     from src.agent_core.agent.infrastructure.prompt_builder import PromptBuilder
-    from src.agent_core.context.application.context_manager import ContextManager
+    from src.agent_core.context.application.context_service import ContextService
     from src._infrastructure.llm import LLMResponse, ModelClient
     from src.agent_core.tools.core.registry import ToolRegistry
 
@@ -22,7 +22,7 @@ class ExecutionServices:
     llm_client: "ModelClient"
     tool_registry: "ToolRegistry"
     prompt_builder: "PromptBuilder"
-    context_service: "ContextManager"
+    context_service: "ContextService"
 
 
 class ExecutionCallbacks(Protocol):

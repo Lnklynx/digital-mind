@@ -24,21 +24,32 @@ class SaveToKnowledgeBaseTool(Tool):
     """将对话内容总结并保存到用户默认知识库"""
 
     name = "save_to_knowledge_base"
-    description = (
-        "Summarize and save learning content from the current conversation to the knowledge base. "
-        "This tool automatically extracts key knowledge points and generates structured documents "
-        "saved to the user's default knowledge base."
-    )
+    description = """Summarize and save learning content from the current conversation to the knowledge base.
+
+Use cases:
+- Save important learning notes and knowledge points
+- Record technical solutions and approaches
+- Archive valuable conversation content
+- Build personal knowledge system
+
+Features:
+- Automatically extracts key knowledge points
+- Generates structured Markdown documents
+- Intelligent categorization and tagging
+- Saves to user's default knowledge base
+
+Note: This tool analyzes the entire conversation history and extracts valuable content for summarization."""
+
     parameters = {
         "type": "object",
         "properties": {
             "category_hint": {
                 "type": "string",
-                "description": "Category hint (optional)"
+                "description": "Category hint (optional). Suggested knowledge category path, format like 'Tech/Python/Async Programming' or 'Learning/Math/Linear Algebra'. If not provided, the system will automatically determine the category"
             },
             "title_hint": {
                 "type": "string",
-                "description": "Title hint (optional)"
+                "description": "Title hint (optional). Suggested document title. If not provided, the system will automatically generate a title based on the conversation content"
             }
         },
         "required": []
