@@ -160,7 +160,7 @@ class ToolResultSummarizationStrategy(SummarizationStrategy):
             result = await self._llm_port.summarize(
                 content=content,
                 prompt=prompt,
-                max_tokens=max_tokens,
+                max_tokens=2000,
             )
 
             # 确保摘要不超过最大字符数
