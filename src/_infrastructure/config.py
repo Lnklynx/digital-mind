@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     # OpenSandbox 配置
     opensandbox_domain: str = "localhost:8080"
     opensandbox_api_key: str | None = None
-    opensandbox_image: str = "opensandbox/code-interpreter:v1.0.1"
+    opensandbox_image: str = "opensandbox/playwright"
     opensandbox_timeout: int = 300
 
     # Docker 沙箱配置（保留）
@@ -89,8 +89,11 @@ class Settings(BaseSettings):
     # 沙箱资源限制
     sandbox_max_containers: int = 50
     sandbox_max_concurrent_executions: int = 20
-    sandbox_pool_min_size: int = 2
+    sandbox_pool_min_size: int = 0  # 默认为0，按需创建
     sandbox_pool_max_size: int = 10
+
+    # 沙箱工作区目录
+    sandbox_workspace_base_dir: str = "/tmp/sandbox_workspaces"
 
     model_config = {
         "env_file": ".env",

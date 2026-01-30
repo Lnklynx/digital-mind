@@ -6,25 +6,26 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from src._infrastructure.config import get_settings
+from src._infrastructure.database import init_db
 from src._infrastructure.event import persistence_subscriber
 from src._infrastructure.websocket.api import router as websocket_router
 from src._infrastructure.websocket.infrastructure.websocket_subscriber import ws_subscriber
-from src.sandbox.infrastructure.lifecycle import SandboxLifecycleManager
+from src._shared.kernel.error_codes import get_http_status
+from src._shared.kernel.exceptions import BaseAppException
+from src._shared.kernel.responses import error_response
+from src._shared.tracing import init_tracing
+from src._shared.utils.logger import configure_sqlalchemy_logging, get_logger, parse_log_level, setup_logger
 from src.agent_core.tools.api import router as tools_router
 from src.conversation.api import chat_router, conversation_router
 from src.knowledge.api import document_router, knowledge_router, vector_store_router
 from src.resource.api import router as resource_router
+from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
 from src.speech.api import router as speech_router
 from src.usage.api import router as usage_router
-from src._shared.kernel.responses import error_response
-from src._shared.kernel.error_codes import get_http_status
-from src._shared.kernel.exceptions import BaseAppException
-from src._shared.tracing import init_tracing
-from src._infrastructure.config import get_settings
-from src._infrastructure.database import init_db
-from src._shared.utils.logger import configure_sqlalchemy_logging, get_logger, parse_log_level, setup_logger
 
 settings = get_settings()
+
 
 # 根据环境和配置确定日志级别
 def _get_log_level() -> int:
@@ -35,6 +36,7 @@ def _get_log_level() -> int:
     if settings.app_env == "production":
         return logging.WARNING
     return logging.INFO  # development 环境默认 INFO
+
 
 _log_level = _get_log_level()
 
@@ -66,24 +68,14 @@ async def lifespan(app: FastAPI):
     logger.info("WebSocket 服务已启动")
 
     # 初始化沙箱服务
-    sandbox_manager = None
-    try:
-        sandbox_manager = SandboxLifecycleManager(settings)
-        sandbox_service = await sandbox_manager.startup()
-        app.state.sandbox_service = sandbox_service
-        logger.info("沙箱服务已启动")
-    except Exception as e:
-        logger.error(f"沙箱服务启动失败: {e}")
-        # 根据配置决定是否继续启动
-        if settings.sandbox_executor_type not in ["mock", ""]:
-            logger.warning("沙箱服务启动失败，但应用将继续运行")
+    await SandboxCompositionRoot.get_service()
+    logger.info("沙箱服务已启动")
 
     yield
 
     # 关闭沙箱服务
-    if sandbox_manager:
-        await sandbox_manager.shutdown()
-        logger.info("沙箱服务已关闭")
+    await SandboxCompositionRoot.shutdown()
+    logger.info("沙箱服务已关闭")
 
     # 停止 WebSocket 清理任务
     logger.info("WebSocket 服务已关闭")
@@ -92,7 +84,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     """创建并配置 FastAPI 应用实例"""
     app = FastAPI(
-        title="DigitalMind 数字人平台",
+        title="DigitalMind",
         description="智能数字人平台，支持多角色定义和任务自动化",
         version="0.1.0",
         debug=settings.debug,
