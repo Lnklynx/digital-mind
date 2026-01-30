@@ -4,14 +4,12 @@ Web Search Tool - 传统网页搜索工具
 返回搜索结果列表（标题、URL、摘要），专注于快速获取链接列表。
 """
 
-import os
 import time
-from typing import Optional, List, Dict, Any
+from typing import List, Dict, Any
 
 import httpx
 
-from ..core.tool import Tool
-from ..context import ToolResult
+from src._infrastructure.config import get_settings
 from .search_common import (
     BaseSearchProvider,
     SearchResult,
@@ -21,6 +19,8 @@ from .search_common import (
     ContentProcessor,
     logger,
 )
+from ..context import ToolResult
+from ..core.tool import Tool
 
 
 # ============================================================================
@@ -40,13 +40,12 @@ class SerpAPIProvider(BaseSearchProvider):
 
     def __init__(
             self,
-            api_key: Optional[str] = None,
             engine: str = "google",
             priority: int = 1,
             timeout: float = 5.0
     ):
         super().__init__(name="serpapi", priority=priority, timeout=timeout)
-        self.api_key = api_key or os.getenv("SERPAPI_KEY")
+        self.api_key = get_settings().serpapi_key
         self.engine = engine if engine in self.SUPPORTED_ENGINES else "google"
         if not self.api_key:
             logger.warning("[SerpAPI] 未配置 API Key，provider 不可用")
