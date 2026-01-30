@@ -1,4 +1,4 @@
-# Notes - AI Agent 智能对话系统
+# Digital Mind - AI Agent 智能对话系统
 
 基于 DDD（领域驱动设计）架构的智能 AI Agent 系统，专注于文档理解和多轮对话问答。
 
@@ -66,7 +66,7 @@
 ```bash
 # 克隆项目
 git clone <repository-url>
-cd notes
+cd digital-mind
 
 # 创建虚拟环境
 python -m venv venv
@@ -83,7 +83,7 @@ pip install -r requirements.txt
 
 ```env
 # 数据库
-DATABASE_URL=postgresql://user:password@localhost:5432/notes
+DATABASE_URL=postgresql://user:password@localhost:5432/digital_mind
 
 # LLM 配置
 LLM_PROVIDER=openai
