@@ -117,6 +117,15 @@ class MessageBuilder:
         if not knowledge_scope:
             return ""
 
+        # 提取实质性内容
+        kb_ids = knowledge_scope.get("kb_ids", [])
+        document_ids = knowledge_scope.get("document_ids", [])
+        filters = knowledge_scope.get("filters")
+
+        # 如果没有任何实质性内容，不返回任何内容
+        if not kb_ids and not document_ids and not filters:
+            return ""
+
         lines = ["## 📚 Knowledge Retrieval Scope"]
 
         # 检索模式
@@ -131,17 +140,14 @@ class MessageBuilder:
         lines.append(f"**Mode**: {mode} - {mode_desc}")
 
         # 知识库ID列表
-        kb_ids = knowledge_scope.get("kb_ids", [])
         if kb_ids:
             lines.append(f"**Knowledge Bases**: {', '.join(kb_ids)}")
 
         # 文档ID列表
-        document_ids = knowledge_scope.get("document_ids", [])
         if document_ids:
             lines.append(f"**Documents**: {', '.join(document_ids)}")
 
         # 过滤条件
-        filters = knowledge_scope.get("filters")
         if filters:
             lines.append("**Filters**:")
             for key, value in filters.items():
