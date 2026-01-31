@@ -33,11 +33,46 @@ class ASRRequest:
 
 @dataclass
 class VisionRequest:
-    """图像理解请求"""
+    """图像理解请求
+
+    Attributes:
+        model: 视觉模型名称
+        prompt: 分析提示词
+        image_url: 图像 URL 地址（与 image_base64 二选一）
+        image_base64: Base64 编码的图像数据（与 image_url 二选一）
+        detail: 细节级别 (auto/low/high)，控制图像分析精度
+        max_tokens: 最大输出 token 数
+        temperature: 温度参数
+    """
     model: str
-    image_data: bytes | None = None
+    prompt: str
     image_url: str | None = None
-    prompt: str | None = None
+    image_base64: str | None = None
+    detail: str = "auto"
+    max_tokens: int | None = None
+    temperature: float = 0.7
 
 
-ModelRequest = Union[LLMRequest, ASRRequest, VisionRequest]
+@dataclass
+class ImageGenRequest:
+    """图像生成请求
+
+    Attributes:
+        model: 生图模型名称
+        prompt: 图像描述提示词
+        negative_prompt: 负面提示词（不希望出现的内容）
+        size: 图像尺寸，如 "1024x1024"
+        n: 生成图像数量
+        style: 艺术风格
+        quality: 图像质量 (standard/hd)
+    """
+    model: str
+    prompt: str
+    negative_prompt: str | None = None
+    size: str = "1024x1024"
+    n: int = 1
+    style: str | None = None
+    quality: str = "standard"
+
+
+ModelRequest = Union[LLMRequest, ASRRequest, VisionRequest, ImageGenRequest]

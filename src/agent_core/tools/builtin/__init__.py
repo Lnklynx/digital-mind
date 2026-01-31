@@ -15,6 +15,8 @@ from .file_read import ReadFileTool
 from .file_write import WriteFileTool
 from .file_list import ListFilesTool
 from .file_delete import DeleteFileTool
+from .image_analysis import ImageAnalysisTool
+from .image_generation import ImageGenerationTool
 
 # ============================================================================
 # 交互类工具 (Interaction Tools)
@@ -75,6 +77,14 @@ CONTEXT_TOOLS = [
     ContextRetrieveTool,  # retrieve_context - 检索外部上下文
 ]
 
+# ============================================================================
+# 图像类工具 (Image Tools)
+# ============================================================================
+IMAGE_TOOLS = [
+    ImageAnalysisTool,    # analyze_image - 图像分析/识图
+    ImageGenerationTool,  # generate_image - 图像生成/生图
+]
+
 # 所有工具
 BUILTIN_TOOLS = (
     INTERACTION_TOOLS +
@@ -83,7 +93,8 @@ BUILTIN_TOOLS = (
     EXECUTION_TOOLS +
     FILE_TOOLS +
     KNOWLEDGE_BASE_TOOLS +
-    CONTEXT_TOOLS
+    CONTEXT_TOOLS +
+    IMAGE_TOOLS
 )
 
 # 工具名称映射（使用新名称）
@@ -117,6 +128,10 @@ TOOL_NAME_MAP = {
 
     # 上下文类
     "retrieve_context": ContextRetrieveTool,
+
+    # 图像类
+    "analyze_image": ImageAnalysisTool,
+    "generate_image": ImageGenerationTool,
 }
 
 
@@ -170,6 +185,8 @@ __all__ = [
     "WriteFileTool",
     "ListFilesTool",
     "DeleteFileTool",
+    "ImageAnalysisTool",
+    "ImageGenerationTool",
     "BUILTIN_TOOLS",
     "INTERACTION_TOOLS",
     "SEARCH_TOOLS",
@@ -178,6 +195,7 @@ __all__ = [
     "FILE_TOOLS",
     "KNOWLEDGE_BASE_TOOLS",
     "CONTEXT_TOOLS",
+    "IMAGE_TOOLS",
     "TOOL_NAME_MAP",
     "get_builtin_tool",
 ]

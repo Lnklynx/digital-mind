@@ -4,7 +4,7 @@ import asyncio
 from typing import Dict, Type
 from collections import defaultdict
 
-from src._infrastructure.llm.domain.base import BaseLLM, BaseProvider, ModelResponse
+from src._infrastructure.llm.domain.base import BaseLLM, BaseProvider, BaseVision, BaseImageGen, ModelResponse
 from src._infrastructure.llm.domain.entities import LLMConfig, ModelCategory
 from src._infrastructure.llm.domain.requests import LLMRequest, ModelRequest
 from src._infrastructure.llm.infrastructure.persistence.llm_config_repo import (
@@ -16,6 +16,10 @@ from src._infrastructure.llm.infrastructure.provider.anthropic_provider import A
 from src._infrastructure.llm.infrastructure.provider.gemini_provider import GeminiLLM
 from src._infrastructure.llm.infrastructure.provider.qwen_asr import QwenASR
 from src._infrastructure.llm.infrastructure.provider.qwen_provider import QwenLLM
+from src._infrastructure.llm.infrastructure.provider.qwen_vision import QwenVision
+from src._infrastructure.llm.infrastructure.provider.openai_vision import OpenAIVision
+from src._infrastructure.llm.infrastructure.provider.wanx_provider import WanxImageGen
+from src._infrastructure.llm.infrastructure.provider.dalle_provider import DallEImageGen
 from src._infrastructure.database import async_session
 from src._shared.utils.logger import get_logger
 
@@ -41,6 +45,16 @@ class ModelBroker:
 
     _audio_providers: Dict[str, Type[BaseProvider]] = {
         "qwen": QwenASR,
+    }
+
+    _vision_providers: Dict[str, Type[BaseVision]] = {
+        "qwen": QwenVision,
+        "openai": OpenAIVision,
+    }
+
+    _imagegen_providers: Dict[str, Type[BaseImageGen]] = {
+        "qwen": WanxImageGen,
+        "openai": DallEImageGen,
     }
 
     FAIL_THRESHOLD = 3  # 连续失败N次触发降级
@@ -126,6 +140,15 @@ class ModelBroker:
         # 根据 category 选择 provider 类
         if category == ModelCategory.AUDIO:
             cls = self._audio_providers.get(provider_name)
+        elif category == ModelCategory.VISION:
+            cls = self._vision_providers.get(provider_name)
+        elif category == ModelCategory.MULTIMODAL:
+            # 多模态模型优先使用视觉 provider
+            cls = self._vision_providers.get(provider_name)
+            if not cls:
+                cls = self._providers.get(provider_name)
+        elif category == ModelCategory.IMAGEGEN:
+            cls = self._imagegen_providers.get(provider_name)
         else:
             cls = self._providers.get(provider_name)
 

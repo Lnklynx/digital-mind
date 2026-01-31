@@ -20,6 +20,7 @@ class ModelCategory(str, Enum):
     EMBEDDING = "embedding"
     AUDIO = "audio"
     MULTIMODAL = "multimodal"
+    IMAGEGEN = "imagegen"  # 图像生成
 
 
 class LLMConfig(SQLModelBase, table=True):

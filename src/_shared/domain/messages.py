@@ -8,10 +8,49 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Literal, Any
+from typing import Literal, Any, Union
 
 # 消息角色类型
 MessageRole = Literal["system", "user", "assistant", "tool"]
+
+
+# ============================================================================
+# 多模态内容块类型
+# ============================================================================
+
+@dataclass(frozen=True)
+class TextContent:
+    """文本内容块"""
+    text: str = ""
+    type: Literal["text"] = "text"
+
+
+@dataclass(frozen=True)
+class ImageContent:
+    """图像内容块
+
+    支持三种图像来源：
+    1. image_url: 图像 URL 地址
+    2. image_base64: Base64 编码的图像数据
+    3. resource_id: 已上传资源的 ID
+
+    Attributes:
+        image_url: 图像 URL 地址
+        image_base64: Base64 编码的图像数据
+        resource_id: 已上传资源的 ID
+        media_type: 图像 MIME 类型，默认 image/png
+        detail: 细节级别 (auto/low/high)，用于控制图像分析精度
+    """
+    type: Literal["image"] = "image"
+    image_url: str | None = None
+    image_base64: str | None = None
+    resource_id: str | None = None
+    media_type: str = "image/png"
+    detail: str = "auto"
+
+
+# 内容块联合类型
+ContentBlock = Union[TextContent, ImageContent]
 
 
 class ContentType(str, Enum):
@@ -45,7 +84,7 @@ class ChatMessage:
 
     Attributes:
         role: 消息角色 (system/user/assistant/tool)
-        content: 消息内容
+        content: 消息内容，支持纯文本或多模态内容块列表
         tool_calls: 工具调用元组，仅 assistant 消息可能包含
         tool_call_id: 工具调用 ID，仅 tool 消息需要
         db_id: 数据库消息 ID，用于压缩时追踪原始消息（可选）
@@ -55,7 +94,7 @@ class ChatMessage:
     """
 
     role: MessageRole
-    content: str
+    content: str | list[ContentBlock]
     tool_calls: tuple[ToolCall, ...] = ()
     tool_call_id: str | None = None
     db_id: int | None = None
@@ -69,8 +108,13 @@ class ChatMessage:
         return cls(role="system", content=content, db_id=db_id, content_type=content_type)
 
     @classmethod
-    def user(cls, content: str, *, db_id: int | None = None) -> ChatMessage:
-        """创建用户消息"""
+    def user(cls, content: str | list[ContentBlock], *, db_id: int | None = None) -> ChatMessage:
+        """创建用户消息
+
+        Args:
+            content: 消息内容，支持纯文本或多模态内容块列表
+            db_id: 数据库消息 ID
+        """
         return cls(role="user", content=content, db_id=db_id, content_type=ContentType.ORIGINAL)
 
     @classmethod
@@ -90,6 +134,23 @@ class ChatMessage:
     def has_tool_calls(self) -> bool:
         """检查是否包含工具调用"""
         return bool(self.tool_calls)
+
+    def has_images(self) -> bool:
+        """检查是否包含图像内容"""
+        if isinstance(self.content, str):
+            return False
+        return any(isinstance(block, ImageContent) for block in self.content)
+
+    def get_text_content(self) -> str:
+        """获取纯文本内容
+
+        如果 content 是字符串，直接返回；
+        如果是内容块列表，提取所有文本块并拼接。
+        """
+        if isinstance(self.content, str):
+            return self.content
+        text_parts = [block.text for block in self.content if isinstance(block, TextContent)]
+        return "\n".join(text_parts)
 
     def is_compressible(self) -> bool:
         """判断消息是否可压缩"""
@@ -115,4 +176,17 @@ class ChatMessage:
             cache_control=self.cache_control,
             metadata=self.metadata,
             content_type=content_type,
+        )
+
+    def with_content(self, content: str | list[ContentBlock]) -> ChatMessage:
+        """返回带有新 content 的消息副本"""
+        return ChatMessage(
+            role=self.role,
+            content=content,
+            tool_calls=self.tool_calls,
+            tool_call_id=self.tool_call_id,
+            db_id=self.db_id,
+            cache_control=self.cache_control,
+            metadata=self.metadata,
+            content_type=self.content_type,
         )

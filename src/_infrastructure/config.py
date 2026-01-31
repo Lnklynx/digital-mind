@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     qwen_asr_model: str = "qwen3-asr-flash"  # 新一代 ASR 模型，支持多语言识别
     summary_model: str = "qwen-turbo"
 
+    # 视觉模型配置
+    vision_model: str = "qwen-vl-max"  # 默认使用通义千问视觉模型
+    vision_api_key: str = ""  # 为空时使用 qwen_api_key
+
+    # 图像生成模型配置
+    imagegen_model: str = "wanx-v1"  # 默认使用通义万相
+    imagegen_api_key: str = ""  # 为空时使用 qwen_api_key
+
     # 向量数据库
     vector_store_type: str = "chromadb"
     chroma_host: str = "localhost"
@@ -96,6 +104,10 @@ class Settings(BaseSettings):
 
     # 沙箱工作区目录
     sandbox_workspace_base_dir: str = "/tmp/sandbox_workspaces"
+
+    # 浏览器可视化配置
+    browser_visualization_enabled: bool = True  # 是否启用浏览器可视化
+    browser_frame_quality: int = 80  # 截图 JPEG 质量 (1-100)
 
     # 搜索工具 API Keys
     serpapi_key: str = ""
