@@ -11,6 +11,10 @@ from .browser_use import BrowserUseTool
 from .exa_search import ExaSearchTool
 from .tavily_search import TavilySearchTool
 from .you_search import YouSearchTool
+from .file_read import ReadFileTool
+from .file_write import WriteFileTool
+from .file_list import ListFilesTool
+from .file_delete import DeleteFileTool
 
 # ============================================================================
 # 交互类工具 (Interaction Tools)
@@ -47,6 +51,16 @@ EXECUTION_TOOLS = [
 ]
 
 # ============================================================================
+# 文件操作类工具 (File Operation Tools)
+# ============================================================================
+FILE_TOOLS = [
+    ReadFileTool,    # read_file - 读取文件
+    WriteFileTool,   # write_file - 写入文件
+    ListFilesTool,   # list_files - 列出文件
+    DeleteFileTool,  # delete_file - 删除文件
+]
+
+# ============================================================================
 # 知识库类工具 (Knowledge Base Tools)
 # ============================================================================
 KNOWLEDGE_BASE_TOOLS = [
@@ -67,6 +81,7 @@ BUILTIN_TOOLS = (
     SEARCH_TOOLS +
     WEB_TOOLS +
     EXECUTION_TOOLS +
+    FILE_TOOLS +
     KNOWLEDGE_BASE_TOOLS +
     CONTEXT_TOOLS
 )
@@ -90,6 +105,12 @@ TOOL_NAME_MAP = {
     "execute_code": CodeExecutionTool,
     "execute_shell": ShellExecutionTool,
     "automate_browser": BrowserUseTool,
+
+    # 文件操作类
+    "read_file": ReadFileTool,
+    "write_file": WriteFileTool,
+    "list_files": ListFilesTool,
+    "delete_file": DeleteFileTool,
 
     # 知识库类
     "save_to_kb": SaveToKnowledgeBaseTool,
@@ -123,7 +144,7 @@ def get_builtin_tool(
         return tool_class(context_service)
 
     # 特殊处理需要sandbox的工具
-    if tool_name in ["execute_code", "execute_shell", "automate_browser"]:
+    if tool_name in ["execute_code", "execute_shell", "automate_browser", "read_file", "write_file", "list_files", "delete_file"]:
         if conversation_id:
             return tool_class(conversation_id=conversation_id)
         return None
@@ -145,11 +166,16 @@ __all__ = [
     "ExaSearchTool",
     "TavilySearchTool",
     "YouSearchTool",
+    "ReadFileTool",
+    "WriteFileTool",
+    "ListFilesTool",
+    "DeleteFileTool",
     "BUILTIN_TOOLS",
     "INTERACTION_TOOLS",
     "SEARCH_TOOLS",
     "WEB_TOOLS",
     "EXECUTION_TOOLS",
+    "FILE_TOOLS",
     "KNOWLEDGE_BASE_TOOLS",
     "CONTEXT_TOOLS",
     "TOOL_NAME_MAP",

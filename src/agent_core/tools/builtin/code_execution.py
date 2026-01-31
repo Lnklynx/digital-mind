@@ -1,7 +1,7 @@
 """代码执行工具 - 在沙箱环境中执行 Python 代码"""
 
 import json
-import shlex
+import uuid
 
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
@@ -21,10 +21,12 @@ Capabilities:
 - Data analysis, computation, file I/O
 - String processing, format conversion
 - Code testing and validation
+- Multi-line code with complex indentation
+- Local module imports (within execution directory)
 
 Constraints:
 - No network access
-- Working directory: /tmp
+- Working directory: /tmp/code_exec_{uuid}
 - Auto-terminated on timeout"""
 
     parameters = {
@@ -32,7 +34,7 @@ Constraints:
         "properties": {
             "code": {
                 "type": "string",
-                "description": "Python code to execute (single or multi-line)"
+                "description": "Python code to execute (supports multi-line code with proper indentation)"
             },
             "timeout": {
                 "type": "integer",
@@ -55,13 +57,46 @@ Constraints:
         """执行 Python 代码"""
         logger.info(f"执行 Python 代码 | conversation={self._conversation_id}")
 
-        command = f"python3 -c {shlex.quote(code)}"
+        # 生成唯一的执行目录
+        exec_id = str(uuid.uuid4())[:8]
+        exec_dir = f"/tmp/code_exec_{exec_id}"
+        code_file = f"{exec_dir}/main.py"
 
         try:
             sandbox_service = await SandboxCompositionRoot.get_service()
+
+            # 1. 创建执行目录
+            mkdir_result = await sandbox_service.execute_in_session(
+                conversation_id=self._conversation_id,
+                command=f"mkdir -p {exec_dir}",
+                timeout=5,
+                allow_network=False,
+            )
+
+            if not mkdir_result.success:
+                return ToolResult(output=f"[错误] 创建执行目录失败: {mkdir_result.error}")
+
+            # 2. 写入代码文件
+            # 使用 cat 和 heredoc 写入文件，避免引号转义问题
+            write_command = f"""cat > {code_file} << 'PYTHON_CODE_EOF'
+{code}
+PYTHON_CODE_EOF"""
+
+            write_result = await sandbox_service.execute_in_session(
+                conversation_id=self._conversation_id,
+                command=write_command,
+                timeout=5,
+                allow_network=False,
+            )
+
+            if not write_result.success:
+                return ToolResult(output=f"[错误] 写入代码文件失败: {write_result.error}")
+
+            # 3. 执行代码
+            exec_command = f"cd {exec_dir} && python3 main.py"
             result = await sandbox_service.execute_in_session(
                 conversation_id=self._conversation_id,
-                command=command,
+                command=exec_command,
                 timeout=timeout,
                 allow_network=False,
             )
@@ -78,6 +113,7 @@ Constraints:
                     "stderr": result.stderr,
                     "execution_time": result.execution_time,
                     "error": result.error,
+                    "exec_dir": exec_dir,
                 }, ensure_ascii=False)
             )
 

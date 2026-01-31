@@ -217,13 +217,53 @@ class ContainerPoolDomainService:
             try:
                 await asyncio.sleep(30)
                 async with self._lock:
+                    # 收集健康和不健康的容器
+                    healthy_containers = []
+                    unhealthy_containers = []
+
                     for container_id in list(self._containers.keys()):
                         is_healthy = await self.container_repo.health_check_container(
                             container_id
                         )
-                        if not is_healthy:
-                            logger.warning(f"容器 {container_id[:12]} 不健康，销毁")
-                            await self._destroy_container(container_id)
+                        if is_healthy:
+                            healthy_containers.append(container_id)
+                        else:
+                            unhealthy_containers.append(container_id)
+
+                    # 计算当前健康容器数量
+                    healthy_count = len(healthy_containers)
+
+                    # 如果健康容器数量少于最小值，保留一些不健康容器
+                    if healthy_count < self.min_size:
+                        # 需要保留的不健康容器数量
+                        keep_count = self.min_size - healthy_count
+                        containers_to_keep = unhealthy_containers[:keep_count]
+                        containers_to_remove = unhealthy_containers[keep_count:]
+
+                        if containers_to_keep:
+                            logger.info(
+                                f"健康容器不足 ({healthy_count}/{self.min_size})，"
+                                f"保留 {len(containers_to_keep)} 个不健康容器"
+                            )
+                    else:
+                        # 健康容器足够，清理所有不健康容器
+                        containers_to_remove = unhealthy_containers
+
+                    # 清理不健康容器
+                    for container_id in containers_to_remove:
+                        logger.warning(f"容器 {container_id[:12]} 不健康，销毁")
+                        await self._destroy_container(container_id)
+
+                    # 如果总容器数少于最小值，创建新容器
+                    current_total = len(self._containers)
+                    if current_total < self.min_size:
+                        needed = self.min_size - current_total
+                        logger.info(f"容器数量不足 ({current_total}/{self.min_size})，创建 {needed} 个新容器")
+                        for _ in range(needed):
+                            if len(self._containers) < self.max_size:
+                                container = await self._create_container()
+                                if container:
+                                    self._available_ids.add(container.container_id)
 
             except asyncio.CancelledError:
                 break

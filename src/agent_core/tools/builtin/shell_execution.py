@@ -21,10 +21,11 @@ Capabilities:
 - Text processing (grep, sed, awk, cat)
 - System queries (ps, df, env)
 - Pipes and redirects supported
+- Custom working directory (relative to /tmp)
 
 Constraints:
 - Network disabled by default (enable via allow_network)
-- Working directory: /tmp
+- Working directory: /tmp (or custom path under /tmp)
 - Auto-terminated on timeout"""
 
     parameters = {
@@ -45,6 +46,10 @@ Constraints:
                 "type": "boolean",
                 "description": "Enable network access (default: false)",
                 "default": False
+            },
+            "working_dir": {
+                "type": "string",
+                "description": "Working directory relative to /tmp (e.g., 'mydir' -> /tmp/mydir). Cannot contain '..'."
             }
         },
         "required": ["command"]
@@ -61,10 +66,26 @@ Constraints:
             command: str,
             timeout: int = 60,
             allow_network: bool = False,
+            working_dir: str | None = None,
             **kwargs
     ) -> ToolResult:
         """执行 Shell 命令"""
         try:
+            # 处理工作目录
+            if working_dir:
+                # 移除开头的 /
+                working_dir = working_dir.lstrip('/')
+
+                # 验证路径不包含 ..（防止目录遍历）
+                if '..' in working_dir:
+                    return ToolResult(output="[错误] 工作目录不能包含 '..'")
+
+                # 拼接为绝对路径
+                abs_working_dir = f"/tmp/{working_dir}"
+
+                # 修改命令，先切换到工作目录
+                command = f"cd {abs_working_dir} && {command}"
+
             sandbox_service = await SandboxCompositionRoot.get_service()
             result = await sandbox_service.execute_in_session(
                 conversation_id=self._conversation_id,
@@ -84,6 +105,7 @@ Constraints:
                     "stdout": result.stdout,
                     "stderr": result.stderr,
                     "error": result.error,
+                    "working_dir": abs_working_dir if working_dir else "/tmp",
                 }, ensure_ascii=False)
             )
 
