@@ -45,6 +45,7 @@ dependencies = [
     "psutil>=5.9.0",
     "opensandbox-code-interpreter>=0.1.1",
     "modelscope>=1.34.0",
+    "trafilatura>=1.6.0",
 ]
 
 [project.optional-dependencies]
