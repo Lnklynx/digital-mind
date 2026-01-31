@@ -138,7 +138,7 @@ class ChatOrchestrator:
             agent_id = task.extra.agent_id
 
             # 2. 获取pending_user_input信息（从paused_state中读取）
-            paused_state = task.extra.paused_state if hasattr(task.extra, 'paused_state') else task.extra.get('paused_state')
+            paused_state = task.paused_state
             if not paused_state:
                 raise ValueError("找不到paused_state信息")
 
@@ -427,6 +427,9 @@ class ChatOrchestrator:
                     f"prompt: {result.pending_input.prompt if result.pending_input else 'N/A'}"
                 )
             else:
+                # 任务完成前，收集并交付沙箱中的文件
+                await self._deliver_sandbox_files(task_id, request.conversation_id)
+
                 await self._update_task_status(task_id, TaskStatus.COMPLETED)
                 logger.info(f"[编排器] 任务完成 | task_id: {task_id}")
 
@@ -570,6 +573,37 @@ class ChatOrchestrator:
         except Exception as e:
             # 沙箱清理失败不影响任务结果
             logger.warning(f"[编排器] 沙箱容器清理失败: {e}")
+
+    async def _deliver_sandbox_files(self, task_id: str, conversation_id: str) -> None:
+        """交付沙箱中生成的文件
+
+        在任务完成时调用，收集沙箱工作区中的文件并发送交付事件。
+
+        Args:
+            task_id: 任务ID
+            conversation_id: 会话ID
+        """
+        try:
+            from src.sandbox.application.file_delivery_service import get_file_delivery_service
+
+            delivery_service = await get_file_delivery_service()
+            if delivery_service is None:
+                logger.debug(f"[编排器] 文件交付服务不可用，跳过文件交付 | task_id: {task_id}")
+                return
+
+            files = await delivery_service.collect_and_deliver_files(
+                task_id=task_id,
+                conversation_id=conversation_id,
+            )
+
+            if files:
+                logger.info(f"[编排器] 文件交付完成 | task_id: {task_id}, file_count: {len(files)}")
+            else:
+                logger.debug(f"[编排器] 没有文件需要交付 | task_id: {task_id}")
+
+        except Exception as e:
+            # 文件交付失败不影响任务完成
+            logger.warning(f"[编排器] 文件交付失败: {e}")
 
 
 # 全局单例
