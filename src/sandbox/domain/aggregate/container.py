@@ -1,11 +1,16 @@
-"""容器实体
+"""容器实体（技术概念）
 
-容器是沙箱的核心聚合根，负责管理容器的生命周期和状态。
+容器是技术层面的实体，表示一个具体启动的容器实例。
+容器可以被沙箱（业务概念）使用。
 """
+from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from src.sandbox.domain.ports import ISandboxInstance
 
 
 class ContainerState(str, Enum):
@@ -19,23 +24,23 @@ class ContainerState(str, Enum):
 
 @dataclass
 class Container:
-    """容器实体（聚合根）
+    """容器实体（技术概念）
 
     职责：
     - 管理容器生命周期
     - 跟踪容器使用状态
     - 判断容器是否应该退役
 
-    sandbox_instance 可以是：
+    sandbox_instance 是底层容器实例：
     - Docker 容器实例
     - OpenSandbox Sandbox 实例
     - 其他沙箱实现的实例
     """
     container_id: str
-    sandbox_instance: Any = None  # 通用沙箱实例，支持多种实现
+    sandbox_instance: Optional[ISandboxInstance] = None
     state: ContainerState = ContainerState.CREATING
     created_at: datetime = field(default_factory=datetime.now)
-    last_used_at: datetime | None = None
+    last_used_at: Optional[datetime] = None
     use_count: int = 0
 
     @property

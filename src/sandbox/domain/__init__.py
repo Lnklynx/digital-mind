@@ -1,22 +1,20 @@
 """沙箱领域层
 
 领域层包含：
-- 聚合根和实体（Container, Workspace, ExecutionSession）
+- 聚合根和实体（Container, Workspace, Sandbox）
 - 值对象（ExecutionContext, ExecutionResult等）
 - 领域服务（ContainerPoolDomainService, ExecutionDomainService等）
-- 领域事件（ContainerCreated, CommandExecuted等）
 - Repository接口（IContainerRepository等）
-- 端口定义（IExecutor, ICommandValidator等）
+- 端口定义（IExecutor等）
 """
 
 # 实体
-from .container import Container, ContainerState
-from .workspace import Workspace
-from .execution_session import ExecutionSession
-from .sandbox_instance import SandboxSession, SandboxSessionStatus
+from src.sandbox.domain.aggregate.container import Container, ContainerState
+from src.sandbox.domain.aggregate.workspace import Workspace
+from src.sandbox.domain.aggregate.sandbox import Sandbox, SandboxStatus
 
 # 值对象
-from .value_objects import (
+from src.sandbox.domain.value_objects.value_objects import (
     SandboxMode,
     SandboxLevel,
     ExecutionContext,
@@ -29,35 +27,19 @@ from .value_objects import (
 )
 
 # 领域服务
-from .execution_service import ExecutionDomainService
-from .container_pool_domain_service import ContainerPoolDomainService
-
-# 领域事件
-from .events import (
-    DomainEvent,
-    ContainerCreated,
-    ContainerDestroyed,
-    ContainerHealthCheckFailed,
-    CommandExecuted,
-    CommandBlocked,
-    FileAccessed,
-    WorkspaceCreated,
-    WorkspaceCleaned,
-    ResourceLimitExceeded,
-    SuspiciousActivityDetected,
-)
+from src.sandbox.domain.services.execution_domain_service import ExecutionDomainService
+from src.sandbox.domain.services.container_pool_domain_service import ContainerPoolDomainService
 
 # Repository接口
-from .repositories import (
+from src.sandbox.domain.repositories.repositories import (
     IContainerRepository,
     IWorkspaceRepository,
-    IResourceMonitor,
 )
 
 # 端口定义
 from .ports import (
     IExecutor,
-    ISecurityValidator,
+    ISandboxInstance,
 )
 
 __all__ = [
@@ -65,9 +47,8 @@ __all__ = [
     "Container",
     "ContainerState",
     "Workspace",
-    "ExecutionSession",
-    "SandboxSession",
-    "SandboxSessionStatus",
+    "Sandbox",
+    "SandboxStatus",
     # 值对象
     "SandboxMode",
     "SandboxLevel",
@@ -81,23 +62,10 @@ __all__ = [
     # 领域服务
     "ContainerPoolDomainService",
     "ExecutionDomainService",
-    # 领域事件
-    "DomainEvent",
-    "ContainerCreated",
-    "ContainerDestroyed",
-    "ContainerHealthCheckFailed",
-    "CommandExecuted",
-    "CommandBlocked",
-    "FileAccessed",
-    "WorkspaceCreated",
-    "WorkspaceCleaned",
-    "ResourceLimitExceeded",
-    "SuspiciousActivityDetected",
     # Repository接口
     "IContainerRepository",
     "IWorkspaceRepository",
-    "IResourceMonitor",
     # 端口定义
     "IExecutor",
-    "ISecurityValidator",
+    "ISandboxInstance",
 ]

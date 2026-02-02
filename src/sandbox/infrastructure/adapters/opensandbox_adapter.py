@@ -27,9 +27,10 @@ class OpenSandboxAdapter(IContainerRepository):
             self,
             base_url: str,
             api_key: Optional[str] = None,
-            image: str = "opensandbox/code-interpreter:v1.0.1",
+            image: str = "opensandbox/agent-sandbox:latest",
             timeout: int = 300,
             entrypoint: Optional[list] = None,
+            env: Optional[Dict[str, str]] = None,
     ):
         """初始化 OpenSandbox 适配器
 
@@ -45,6 +46,7 @@ class OpenSandboxAdapter(IContainerRepository):
         self.image = image
         self.timeout = timeout
         self.entrypoint = entrypoint
+        self.env = env
         self._sandboxes: Dict[str, Sandbox] = {}
 
     def _get_entrypoint(self) -> Optional[list]:
@@ -75,6 +77,9 @@ class OpenSandboxAdapter(IContainerRepository):
             create_kwargs: Dict[str, Any] = {"connection_config": connection_config}
             if entrypoint:
                 create_kwargs["entrypoint"] = entrypoint
+            env = config.get("env") or self.env
+            if env:
+                create_kwargs["env"] = env
 
             sandbox = await Sandbox.create(image, **create_kwargs)
             self._sandboxes[sandbox.id] = sandbox

@@ -1,37 +1,40 @@
-"""沙箱会话实体
+"""沙箱实体（业务聚合根）
 
-表示一个会话的沙箱实例，管理会话级别的沙箱生命周期。
+表示业务中的沙箱概念，管理沙箱会话的生命周期。
+沙箱是业务概念，Container 是技术概念。
 """
-
+from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from src.sandbox.domain.ports import ISandboxInstance
 
 
-class SandboxSessionStatus(str, Enum):
-    """沙箱会话状态"""
+class SandboxStatus(str, Enum):
+    """沙箱状态"""
     IDLE = "idle"  # 空闲状态，已创建但未使用
     ACTIVE = "active"  # 活跃状态，正在执行任务
     TERMINATED = "terminated"  # 已终止
 
 
 @dataclass
-class SandboxSession:
-    """沙箱会话实体
+class Sandbox:
+    """沙箱聚合根（业务概念）
 
     职责：
-    - 管理会话级别的沙箱实例
+    - 管理沙箱会话的生命周期
     - 跟踪沙箱使用情况
     - 管理工作区路径
-    - 控制沙箱生命周期
-    - 管理任务级别的容器绑定
+    - 绑定/解绑底层容器（技术资源）
     """
     conversation_id: str
     user_id: Optional[str]
     workspace_path: Path
-    status: SandboxSessionStatus = SandboxSessionStatus.IDLE
+    status: SandboxStatus = SandboxStatus.IDLE
     container_id: Optional[str] = None
     created_at: datetime = field(default_factory=datetime.now)
     last_used_at: datetime = field(default_factory=datetime.now)
@@ -39,17 +42,17 @@ class SandboxSession:
     terminated_at: Optional[datetime] = None
     # 任务级别的容器绑定
     bound_container_id: Optional[str] = None
-    bound_sandbox: Any = None  # OpenSandbox 实例
+    bound_sandbox: Optional[ISandboxInstance] = None
 
     @property
     def is_active(self) -> bool:
         """是否处于活跃状态"""
-        return self.status == SandboxSessionStatus.ACTIVE
+        return self.status == SandboxStatus.ACTIVE
 
     @property
     def is_terminated(self) -> bool:
         """是否已终止"""
-        return self.status == SandboxSessionStatus.TERMINATED
+        return self.status == SandboxStatus.TERMINATED
 
     @property
     def has_bound_container(self) -> bool:
@@ -66,12 +69,12 @@ class SandboxSession:
         """空闲时间（小时）"""
         return (datetime.now() - self.last_used_at).total_seconds() / 3600
 
-    def bind_container(self, container_id: str, sandbox_instance: Any) -> None:
-        """绑定容器到会话（任务开始时调用）
+    def bind_container(self, container_id: str, sandbox_instance: ISandboxInstance) -> None:
+        """绑定容器到沙箱（任务开始时调用）
 
         Args:
             container_id: 容器ID
-            sandbox_instance: OpenSandbox 实例
+            sandbox_instance: 底层沙箱实例
         """
         self.bound_container_id = container_id
         self.bound_sandbox = sandbox_instance
@@ -90,24 +93,24 @@ class SandboxSession:
         return container_id
 
     def activate(self, container_id: Optional[str] = None) -> None:
-        """激活会话
+        """激活沙箱
 
         Args:
             container_id: 分配的容器ID
         """
-        self.status = SandboxSessionStatus.ACTIVE
+        self.status = SandboxStatus.ACTIVE
         self.last_used_at = datetime.now()
         if container_id:
             self.container_id = container_id
 
     def deactivate(self) -> None:
-        """停用会话（回到空闲状态）"""
-        self.status = SandboxSessionStatus.IDLE
+        """停用沙箱（回到空闲状态）"""
+        self.status = SandboxStatus.IDLE
         self.container_id = None
 
     def terminate(self) -> None:
-        """终止会话"""
-        self.status = SandboxSessionStatus.TERMINATED
+        """终止沙箱"""
+        self.status = SandboxStatus.TERMINATED
         self.terminated_at = datetime.now()
         self.container_id = None
         self.bound_container_id = None

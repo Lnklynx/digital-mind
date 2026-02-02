@@ -7,9 +7,8 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .container import Container
-    from .workspace import Workspace
-    from .value_objects import ResourceUsage, ResourceLimits
+    from src.sandbox.domain.aggregate.container import Container
+    from src.sandbox.domain.aggregate.workspace import Workspace
 
 
 class IContainerRepository(ABC):
@@ -131,49 +130,5 @@ class IWorkspaceRepository(ABC):
 
         Returns:
             int: 大小（字节）
-        """
-        pass
-
-
-class IResourceMonitor(ABC):
-    """资源监控接口
-
-    职责：监控系统资源使用情况
-    """
-
-    @abstractmethod
-    async def get_current_usage(self) -> "ResourceUsage":
-        """获取当前资源使用情况
-
-        Returns:
-            ResourceUsage: 资源使用情况
-        """
-        pass
-
-    @abstractmethod
-    async def check_available(
-            self, limits: "ResourceLimits"
-    ) -> tuple[bool, str | None]:
-        """检查资源是否可用
-
-        Args:
-            limits: 资源限制
-
-        Returns:
-            tuple[bool, str | None]: (是否可用, 不可用原因)
-        """
-        pass
-
-    @abstractmethod
-    async def check_rate_limit(
-            self, session_id: str | None = None
-    ) -> tuple[bool, str | None]:
-        """检查限流
-
-        Args:
-            session_id: 会话ID（可选）
-
-        Returns:
-            tuple[bool, str | None]: (是否允许, 限流原因)
         """
         pass

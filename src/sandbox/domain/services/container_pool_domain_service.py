@@ -10,8 +10,8 @@ from datetime import datetime
 from typing import Dict, Optional, Set
 
 from src._shared.utils.logger import get_logger
-from src.sandbox.domain.container import Container
-from src.sandbox.domain.repositories import IContainerRepository
+from src.sandbox.domain.aggregate.container import Container
+from src.sandbox.domain.repositories.repositories import IContainerRepository
 
 logger = get_logger(__name__)
 
@@ -119,7 +119,10 @@ class ContainerPoolDomainService:
                 container = await self._create_container()
 
             if container is None:
-                logger.warning(f"无法为会话 {conversation_id} 分配容器")
+                logger.warning(
+                    "无法分配容器",
+                    extra={"conversation_id": conversation_id}
+                )
                 return None
 
             # 标记为使用中
@@ -131,7 +134,13 @@ class ContainerPoolDomainService:
             )
 
             container.mark_in_use()
-            logger.debug(f"容器 {container.container_id[:12]} 已分配给会话 {conversation_id}")
+            logger.debug(
+                "容器已分配",
+                extra={
+                    "container_id": container.container_id[:12],
+                    "conversation_id": conversation_id
+                }
+            )
             return container
 
     async def release(self, container_id: str) -> None:
@@ -148,7 +157,10 @@ class ContainerPoolDomainService:
 
             # 检查是否应该退役
             if container.should_retire(self.max_use_count, self.max_lifetime_seconds):
-                logger.info(f"容器 {container_id[:12]} 已达到使用限制，销毁")
+                logger.info(
+                    "容器已达到使用限制，销毁",
+                    extra={"container_id": container_id[:12]}
+                )
                 await self._destroy_container(container_id)
                 return
 
@@ -158,7 +170,10 @@ class ContainerPoolDomainService:
             self._allocations.pop(container_id, None)
 
             container.mark_ready_again()
-            logger.debug(f"容器 {container_id[:12]} 已释放回池")
+            logger.debug(
+                "容器已释放回池",
+                extra={"container_id": container_id[:12]}
+            )
 
     async def get_stats(self) -> Dict:
         """获取容器池统计信息"""
@@ -215,7 +230,7 @@ class ContainerPoolDomainService:
         logger.info("容器池健康检查循环已启动")
         while self._running:
             try:
-                await asyncio.sleep(30)
+                await asyncio.sleep(10)
                 async with self._lock:
                     # 收集健康和不健康的容器
                     healthy_containers = []
@@ -233,6 +248,7 @@ class ContainerPoolDomainService:
                     # 计算当前健康容器数量
                     healthy_count = len(healthy_containers)
 
+                    # ToDo 不健康的容器需要清理掉
                     # 如果健康容器数量少于最小值，保留一些不健康容器
                     if healthy_count < self.min_size:
                         # 需要保留的不健康容器数量

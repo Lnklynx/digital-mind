@@ -4,14 +4,12 @@
 遵循 DDD 组合根模式，将依赖组装与生命周期管理集中在一处。
 """
 
-from typing import Dict, Any, Optional, TYPE_CHECKING
+from typing import Dict, Any, Optional
 
 from src._infrastructure.config import Settings, get_settings
 from src._shared.utils.logger import get_logger
-from src.sandbox.domain.value_objects import ExecutorType, ResourceLimits
-
-if TYPE_CHECKING:
-    from src.sandbox.application import SandboxApplicationService
+from src.sandbox.application import SandboxApplicationService
+from src.sandbox.domain.value_objects.value_objects import ExecutorType, ResourceLimits
 
 logger = get_logger(__name__)
 
@@ -70,11 +68,9 @@ class SandboxCompositionRoot:
             # 延迟导入，避免循环依赖
             from src.sandbox.application import SandboxApplicationService
             from src.sandbox.infrastructure.executors import ExecutorFactory
-            from src.sandbox.infrastructure.validators import SecurityValidator
-            from src.sandbox.infrastructure.monitoring import SystemResourceMonitor
             from src.sandbox.infrastructure.adapters import OpenSandboxAdapter
-            from src.sandbox.domain.execution_service import ExecutionDomainService
-            from src.sandbox.domain.container_pool_domain_service import (
+            from src.sandbox.domain.services.execution_domain_service import ExecutionDomainService
+            from src.sandbox.domain.services.container_pool_domain_service import (
                 ContainerPoolDomainService,
             )
 
@@ -96,22 +92,15 @@ class SandboxCompositionRoot:
             executor = ExecutorFactory.create_executor(executor_type, config)
             logger.info(f"执行器创建成功: {type(executor).__name__}")
 
-            # 创建安全校验器
-            security_validator = SecurityValidator(
-                work_dir=settings.sandbox_workspace_base_dir
-            )
-
             # 创建容器适配器
             container_adapter = OpenSandboxAdapter(
                 base_url=config["base_url"],
                 api_key=config.get("api_key"),
-                image=config.get("image", "opensandbox/code-interpreter:v1.0.1"),
+                image=config.get("image", "opensandbox/agent-sandbox:latest"),
                 timeout=config.get("timeout", 300),
+                env=config.get("env"),
             )
             logger.info("使用 OpenSandbox 适配器")
-
-            # 创建其他组件
-            resource_monitor = SystemResourceMonitor()
 
             resource_limits = ResourceLimits(
                 max_cpu_percent=90.0,
@@ -123,7 +112,6 @@ class SandboxCompositionRoot:
             # 创建执行领域服务
             execution_service = ExecutionDomainService(
                 executor=executor,
-                security_validator=security_validator,
             )
 
             # 创建全局容器池
@@ -155,9 +143,7 @@ class SandboxCompositionRoot:
             service = SandboxApplicationService(
                 container_pool=container_pool,
                 execution_service=execution_service,
-                resource_monitor=resource_monitor,
                 resource_limits=resource_limits,
-                workspace_base_dir=settings.sandbox_workspace_base_dir,
                 workspace_sync_service=workspace_sync_service,
             )
 
@@ -169,10 +155,7 @@ class SandboxCompositionRoot:
             return None
 
     @staticmethod
-    def _prepare_executor_config(
-            settings: Settings,
-            executor_type: ExecutorType
-    ) -> Dict[str, Any]:
+    def _prepare_executor_config(settings: Settings, executor_type: ExecutorType) -> Dict[str, Any]:
         """准备执行器配置"""
         if executor_type == ExecutorType.OPENSANDBOX:
             return {

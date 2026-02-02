@@ -44,7 +44,7 @@ from .infrastructure.composition_root import (
 
 # 公共 API - 类型
 from .application import SandboxApplicationService
-from .domain.value_objects import SandboxMode, ExecutionResult
+from src.sandbox.domain.value_objects.value_objects import SandboxMode, ExecutionResult
 
 __all__ = [
     # 服务获取

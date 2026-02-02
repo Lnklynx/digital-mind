@@ -5,10 +5,26 @@
 """
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Protocol, List
+from typing import Protocol, Any
 
-from .value_objects import ExecutionContext, ExecutionResult
+from src.sandbox.domain.value_objects.value_objects import ExecutionContext, ExecutionResult
+
+
+class ISandboxInstance(Protocol):
+    """沙箱实例接口（底层容器实例）
+
+    职责：定义底层容器实例的接口
+    """
+
+    @property
+    def sandbox_id(self) -> str:
+        """沙箱实例ID"""
+        ...
+
+    @property
+    def commands(self) -> Any:
+        """命令执行接口"""
+        ...
 
 
 class IExecutor(Protocol):
@@ -17,20 +33,16 @@ class IExecutor(Protocol):
     职责：在隔离环境中执行命令
     """
 
-    async def execute(
-            self, command: str, context: ExecutionContext
-    ) -> ExecutionResult:
+    async def execute(self, command: str, context: ExecutionContext) -> ExecutionResult:
         """执行命令"""
+        ...
+
+    async def write_file(self, path: str, content: str, context: ExecutionContext) -> bool:
+        """写入文件"""
         ...
 
     async def read_file(self, path: str, context: ExecutionContext) -> str:
         """读取文件"""
-        ...
-
-    async def write_file(
-            self, path: str, content: str, context: ExecutionContext
-    ) -> bool:
-        """写入文件"""
         ...
 
     async def cleanup(self) -> None:
@@ -39,34 +51,4 @@ class IExecutor(Protocol):
 
     async def health_check(self) -> bool:
         """健康检查"""
-        ...
-
-
-class ISecurityValidator(Protocol):
-    """安全校验器端口
-
-    职责：校验命令和路径的安全性
-    """
-
-    def validate_command(self, command: str) -> None:
-        """校验命令安全性
-
-        Raises:
-            ValidationError: 校验失败
-        """
-        ...
-
-    def validate_path(self, path: str, mode: str = "read") -> Path:
-        """校验路径安全性
-
-        Returns:
-            Path: 规范化后的路径
-
-        Raises:
-            ValidationError: 校验失败
-        """
-        ...
-
-    def parse_command(self, command: str) -> List[str]:
-        """解析命令为参数列表"""
         ...

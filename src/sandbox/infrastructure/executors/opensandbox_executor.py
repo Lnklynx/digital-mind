@@ -12,7 +12,7 @@ from opensandbox import Sandbox
 from opensandbox.config import ConnectionConfig
 
 from src._shared.utils.logger import get_logger
-from src.sandbox.domain.value_objects import ExecutionContext, ExecutionResult
+from src.sandbox.domain.value_objects.value_objects import ExecutionContext, ExecutionResult
 
 logger = get_logger(__name__)
 
@@ -31,9 +31,10 @@ class OpenSandboxExecutor:
             self,
             base_url: str,
             api_key: Optional[str] = None,
-            image: str = "opensandbox/code-interpreter:v1.0.1",
+            image: str = "opensandbox/agent-sandbox:latest",
             timeout: int = 300,
             entrypoint: Optional[list] = None,
+            env: Optional[dict[str, str]] = None,
     ):
         """初始化 OpenSandbox 执行器
 
@@ -49,6 +50,7 @@ class OpenSandboxExecutor:
         self.image = image
         self.timeout = timeout
         self.entrypoint = entrypoint
+        self.env = env
         self._sandbox: Optional[Sandbox] = None
         self._sandbox_id: Optional[str] = None
         self._initialized = False
@@ -88,6 +90,9 @@ class OpenSandboxExecutor:
         image_lower = self.image.lower()
         if "code-interpreter" in image_lower:
             return ["/opt/opensandbox/code-interpreter.sh"]
+        elif "agent-sandbox" in image_lower:
+            # agent-sandbox 镜像使用默认 entrypoint
+            return None
         elif "playwright" in image_lower:
             # playwright 镜像使用默认 entrypoint
             return None
@@ -125,6 +130,8 @@ class OpenSandboxExecutor:
             }
             if entrypoint:
                 create_kwargs["entrypoint"] = entrypoint
+            if self.env:
+                create_kwargs["env"] = self.env
 
             self._sandbox = await Sandbox.create(
                 self.image,
@@ -145,11 +152,9 @@ class OpenSandboxExecutor:
             logger.error(f"OpenSandbox 执行器初始化失败: {e}")
             raise RuntimeError(f"OpenSandbox 执行器初始化失败: {e}")
 
-    async def execute(
-            self,
-            command: str,
-            context: ExecutionContext,
-    ) -> ExecutionResult:
+    async def execute(self,
+                      command: str,
+                      context: ExecutionContext, ) -> ExecutionResult:
         """执行命令
 
         Args:
@@ -257,11 +262,9 @@ class OpenSandboxExecutor:
                 error=str(e),
             )
 
-    async def read_file(
-            self,
-            path: str,
-            context: ExecutionContext,
-    ) -> str:
+    async def read_file(self,
+                        path: str,
+                        context: ExecutionContext, ) -> str:
         """读取文件
 
         Args:
