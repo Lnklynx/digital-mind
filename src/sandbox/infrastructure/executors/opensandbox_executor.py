@@ -262,9 +262,7 @@ class OpenSandboxExecutor:
                 error=str(e),
             )
 
-    async def read_file(self,
-                        path: str,
-                        context: ExecutionContext, ) -> str:
+    async def read_file(self, path: str, context: ExecutionContext, ) -> str:
         """读取文件
 
         Args:

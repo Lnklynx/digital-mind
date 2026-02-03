@@ -55,10 +55,7 @@ Constraints:
         "required": ["command"]
     }
 
-    def __init__(
-            self,
-            conversation_id: str,
-    ):
+    def __init__(self, conversation_id: str, ):
         self._conversation_id = conversation_id
 
     async def execute(
@@ -72,6 +69,7 @@ Constraints:
         """执行 Shell 命令"""
         try:
             # 处理工作目录
+            abs_working_dir = None
             if working_dir:
                 # 移除开头的 /
                 working_dir = working_dir.lstrip('/')
@@ -108,7 +106,6 @@ Constraints:
                     "working_dir": abs_working_dir if working_dir else "/home/workspace",
                 }, ensure_ascii=False)
             )
-
         except Exception as e:
             logger.error(f"命令执行异常: {e}")
             return ToolResult(output=f"[异常] {e}")
