@@ -10,9 +10,12 @@
 """
 
 from __future__ import annotations
+import asyncio
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional, TYPE_CHECKING
+
+from sqlalchemy.exc import IntegrityError
 
 from src._infrastructure.database import async_session
 from src._shared.utils.logger import get_logger
@@ -70,6 +73,9 @@ class SandboxApplicationService:
         self._sessions: Dict[str, Sandbox] = {}
         # 记录已恢复工作区的会话（避免重复恢复）
         self._restored_sessions: set[str] = set()
+        # 会话创建锁（防止并发创建同一会话）
+        self._session_locks: Dict[str, asyncio.Lock] = {}
+        self._locks_lock = asyncio.Lock()
 
     async def get_or_create_session(
             self,
@@ -85,33 +91,73 @@ class SandboxApplicationService:
         Returns:
             Sandbox: 沙箱会话实例
         """
-        # 先从缓存中查找
+        # 快速路径：先从缓存中查找（无锁）
         if conversation_id in self._sessions:
             session = self._sessions[conversation_id]
             if not session.is_terminated:
                 return session
 
-        # 从数据库中查找
-        async with async_session() as db_session:
-            session_repo = SessionRepository(db_session)
-            db_record = await session_repo.get_by_conversation_id(conversation_id)
+        # 获取或创建该 conversation_id 的锁
+        async with self._locks_lock:
+            if conversation_id not in self._session_locks:
+                self._session_locks[conversation_id] = asyncio.Lock()
+            lock = self._session_locks[conversation_id]
 
-            if db_record and db_record.status != "terminated":
-                # 从数据库记录恢复会话
-                session = Sandbox(
-                    conversation_id=db_record.conversation_id,
-                    user_id=db_record.user_id,
-                    workspace_path=Path(db_record.workspace_path),
-                    status=SandboxStatus(db_record.status),
-                    execution_count=db_record.execution_count,
-                    created_at=db_record.created_at,
-                    last_used_at=db_record.last_used_at,
+        # 在锁内执行查询和创建
+        async with lock:
+            # 双重检查：锁内再次检查缓存
+            if conversation_id in self._sessions:
+                session = self._sessions[conversation_id]
+                if not session.is_terminated:
+                    return session
+
+            # 从数据库中查找
+            async with async_session() as db_session:
+                session_repo = SessionRepository(db_session)
+                db_record = await session_repo.get_by_conversation_id(conversation_id)
+
+                if db_record and db_record.status != "terminated":
+                    # 从数据库记录恢复会话
+                    session = Sandbox(
+                        conversation_id=db_record.conversation_id,
+                        user_id=db_record.user_id,
+                        workspace_path=Path(db_record.workspace_path),
+                        status=SandboxStatus(db_record.status),
+                        execution_count=db_record.execution_count,
+                        created_at=db_record.created_at,
+                        last_used_at=db_record.last_used_at,
+                    )
+                    self._sessions[conversation_id] = session
+                    return session
+
+            # 创建新会话（带异常兜底）
+            try:
+                return await self._create_session(conversation_id, user_id)
+            except IntegrityError:
+                # 兜底：唯一约束冲突说明其他请求已创建，重新查询
+                logger.warning(
+                    "会话创建冲突，重新查询",
+                    extra={"conversation_id": conversation_id}
                 )
-                self._sessions[conversation_id] = session
-                return session
+                async with async_session() as db_session:
+                    session_repo = SessionRepository(db_session)
+                    db_record = await session_repo.get_by_conversation_id(conversation_id)
 
-        # 创建新会话
-        return await self._create_session(conversation_id, user_id)
+                    if db_record:
+                        session = Sandbox(
+                            conversation_id=db_record.conversation_id,
+                            user_id=db_record.user_id,
+                            workspace_path=Path(db_record.workspace_path),
+                            status=SandboxStatus(db_record.status),
+                            execution_count=db_record.execution_count,
+                            created_at=db_record.created_at,
+                            last_used_at=db_record.last_used_at,
+                        )
+                        self._sessions[conversation_id] = session
+                        return session
+
+                    # 极端情况：记录被删除，重新创建
+                    return await self._create_session(conversation_id, user_id)
 
     async def _create_session(
             self,
