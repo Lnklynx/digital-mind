@@ -99,6 +99,13 @@ MINIO_ENDPOINT=localhost:9000
 MINIO_ACCESS_KEY=minioadmin
 MINIO_SECRET_KEY=minioadmin
 
+# 沙箱工作区挂载（可选，需沙箱镜像内支持 FUSE/rclone/s3fs）
+SANDBOX_WORKSPACE_MOUNT_ENABLED=false
+# 示例（rclone）：使用 $conversation_id / $workspace_path 占位符
+# SANDBOX_WORKSPACE_MOUNT_COMMAND=rclone mount :s3,provider=Minio,endpoint=$MINIO_ENDPOINT,access_key_id=$MINIO_ACCESS_KEY,secret_access_key=$MINIO_SECRET_KEY:/$MINIO_BUCKET/workspaces/$conversation_id $workspace_path --daemon
+# SANDBOX_WORKSPACE_UNMOUNT_COMMAND=fusermount -u $workspace_path
+# SANDBOX_WORKSPACE_MOUNT_CHECK_COMMAND=mountpoint -q $workspace_path
+
 # Redis
 REDIS_URL=redis://localhost:6379
 ```
@@ -217,6 +224,10 @@ src/
 ## 开发指南
 
 详细的 DDD 实践指南请参考 [DDD_PRACTICE_GUIDE.md](./DDD_PRACTICE_GUIDE.md)
+
+### 设计文档
+
+- [沙箱文件系统持久化方案](./docs/sandbox-filesystem-design.md) - JuiceFS 集成方案设计（待实现）
 
 ### 添加新工具
 

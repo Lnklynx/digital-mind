@@ -13,8 +13,6 @@ from .tavily_search import TavilySearchTool
 from .you_search import YouSearchTool
 from .file_read import ReadFileTool
 from .file_write import WriteFileTool
-from .file_list import ListFilesTool
-from .file_delete import DeleteFileTool
 from .image_analysis import ImageAnalysisTool
 from .image_generation import ImageGenerationTool
 
@@ -29,11 +27,11 @@ INTERACTION_TOOLS = [
 # 搜索类工具 (Search Tools)
 # ============================================================================
 SEARCH_TOOLS = [
-    WebSearchTool,           # search_web - 传统搜索
-    ExaSearchTool,           # search_exa - 神经搜索
-    TavilySearchTool,        # search_tavily - AI 答案搜索
-    YouSearchTool,           # search_you - 统一搜索
-    KnowledgeBaseSearchTool, # search_kb - 知识库搜索
+    WebSearchTool,  # search_web - 传统搜索
+    ExaSearchTool,  # search_exa - 神经搜索
+    TavilySearchTool,  # search_tavily - AI 答案搜索
+    YouSearchTool,  # search_you - 统一搜索
+    KnowledgeBaseSearchTool,  # search_kb - 知识库搜索
 ]
 
 # ============================================================================
@@ -47,19 +45,17 @@ WEB_TOOLS = [
 # 执行类工具 (Execution Tools)
 # ============================================================================
 EXECUTION_TOOLS = [
-    CodeExecutionTool,   # execute_code - Python 代码执行
+    CodeExecutionTool,  # execute_code - Python 代码执行
     ShellExecutionTool,  # execute_shell - Shell 命令执行
-    BrowserUseTool,      # automate_browser - 浏览器自动化
+    BrowserUseTool,  # automate_browser - 浏览器自动化
 ]
 
 # ============================================================================
 # 文件操作类工具 (File Operation Tools)
 # ============================================================================
 FILE_TOOLS = [
-    ReadFileTool,    # read_file - 读取文件
-    WriteFileTool,   # write_file - 写入文件
-    ListFilesTool,   # list_files - 列出文件
-    DeleteFileTool,  # delete_file - 删除文件
+    ReadFileTool,  # read_file - 读取文件
+    WriteFileTool,  # write_file - 写入文件
 ]
 
 # ============================================================================
@@ -81,20 +77,20 @@ CONTEXT_TOOLS = [
 # 图像类工具 (Image Tools)
 # ============================================================================
 IMAGE_TOOLS = [
-    ImageAnalysisTool,    # analyze_image - 图像分析/识图
+    ImageAnalysisTool,  # analyze_image - 图像分析/识图
     ImageGenerationTool,  # generate_image - 图像生成/生图
 ]
 
 # 所有工具
 BUILTIN_TOOLS = (
-    INTERACTION_TOOLS +
-    SEARCH_TOOLS +
-    WEB_TOOLS +
-    EXECUTION_TOOLS +
-    FILE_TOOLS +
-    KNOWLEDGE_BASE_TOOLS +
-    CONTEXT_TOOLS +
-    IMAGE_TOOLS
+        INTERACTION_TOOLS +
+        SEARCH_TOOLS +
+        WEB_TOOLS +
+        EXECUTION_TOOLS +
+        FILE_TOOLS +
+        KNOWLEDGE_BASE_TOOLS +
+        CONTEXT_TOOLS +
+        IMAGE_TOOLS
 )
 
 # 工具名称映射（使用新名称）
@@ -120,9 +116,6 @@ TOOL_NAME_MAP = {
     # 文件操作类
     "read_file": ReadFileTool,
     "write_file": WriteFileTool,
-    "list_files": ListFilesTool,
-    "delete_file": DeleteFileTool,
-
     # 知识库类
     "save_to_kb": SaveToKnowledgeBaseTool,
 
@@ -183,8 +176,6 @@ __all__ = [
     "YouSearchTool",
     "ReadFileTool",
     "WriteFileTool",
-    "ListFilesTool",
-    "DeleteFileTool",
     "ImageAnalysisTool",
     "ImageGenerationTool",
     "BUILTIN_TOOLS",

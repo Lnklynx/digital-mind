@@ -88,13 +88,8 @@ class Settings(BaseSettings):
     # OpenSandbox 配置
     opensandbox_domain: str = "localhost:8080"
     opensandbox_api_key: str | None = None
-    opensandbox_image: str = "opensandbox/playwright"
+    opensandbox_image: str = "opensandbox/agent-sandbox:latest"
     opensandbox_timeout: int = 300
-
-    # Docker 沙箱配置（保留）
-    docker_sandbox_image: str = "python:3.10-slim"
-    docker_sandbox_memory_limit: str = "1g"
-    docker_sandbox_cpu_quota: int = 50000
 
     # 沙箱资源限制
     sandbox_max_containers: int = 50
@@ -102,8 +97,8 @@ class Settings(BaseSettings):
     sandbox_pool_min_size: int = 0  # 默认为0，按需创建
     sandbox_pool_max_size: int = 10
 
-    # 沙箱工作区目录
-    sandbox_workspace_base_dir: str = "/tmp/sandbox_workspaces"
+    # 沙箱工作区目录（沙箱内路径）
+    sandbox_workspace_base_dir: str = "/home/workspace"
 
     # 浏览器可视化配置
     browser_visualization_enabled: bool = True  # 是否启用浏览器可视化

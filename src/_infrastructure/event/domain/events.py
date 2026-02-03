@@ -87,6 +87,38 @@ class UserResponseData(BaseModel):
     tool_call_id: str = Field(..., description="对应的工具调用ID")
 
 
+class BrowserFrameData(BaseModel):
+    """浏览器帧数据"""
+    frame_id: str = Field(..., description="帧唯一标识")
+    url: str = Field(default="", description="当前页面 URL")
+    title: str = Field(default="", description="当前页面标题")
+    image_url: str = Field(..., description="截图预览 URL")
+    width: int = Field(default=1280, description="帧宽度")
+    height: int = Field(default=720, description="帧高度")
+    timestamp: float = Field(..., description="截图时间戳")
+
+
+# ========== 文件交付数据模型 ==========
+class DeliveryFile(BaseModel):
+    """交付文件信息"""
+    file_id: str = Field(..., description="文件唯一标识")
+    filename: str = Field(..., description="文件名")
+    file_type: str = Field(..., description="文件类型: markdown, text, json, html, code, archive, image, pdf, other")
+    size: int = Field(..., description="文件大小（字节）")
+    mime_type: str = Field(..., description="MIME 类型")
+    download_url: str = Field(..., description="下载链接")
+    preview_url: Optional[str] = Field(default=None, description="预览链接（小文件可直接预览）")
+    content: Optional[str] = Field(default=None, description="文件内容（小文件可直接返回）")
+    created_at: str = Field(..., description="创建时间")
+
+
+class FilesDeliveryData(BaseModel):
+    """文件交付事件数据"""
+    task_id: str = Field(..., description="任务ID")
+    files: List[DeliveryFile] = Field(default_factory=list, description="交付的文件列表")
+    message: Optional[str] = Field(default=None, description="交付说明消息")
+
+
 # ========== 事件类型定义 ==========
 class EventType:
     """标准事件类型常量"""
@@ -123,6 +155,16 @@ class EventType:
     # 内容事件：上下文已满
     CONTENT_CONTEXT_EXHAUSTED = "content.context.exhausted"
 
+    # 状态事件：浏览器生命周期
+    STATUS_BROWSER_STARTED = "status.browser.started"
+    STATUS_BROWSER_STOPPED = "status.browser.stopped"
+
+    # 内容事件：浏览器帧
+    CONTENT_BROWSER_FRAME = "content.browser.frame"
+
+    # 内容事件：文件交付
+    CONTENT_FILES_DELIVERY = "content.files.delivery"
+
 
 # ========== 事件数据联合类型 ==========
 EventDataUnion = Union[
@@ -135,6 +177,8 @@ EventDataUnion = Union[
     ToolResultData,
     UserResponseData,
     UserInputRequestData,
+    BrowserFrameData,
+    FilesDeliveryData,
 ]
 
 # Backward compatibility alias

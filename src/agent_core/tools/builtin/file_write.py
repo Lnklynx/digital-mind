@@ -20,10 +20,10 @@ Capabilities:
 - Write text files with specified encoding
 - Create parent directories automatically
 - Support append mode
-- Path validation (restricted to /tmp)
+- Path validation (restricted to /home/workspace)
 
 Constraints:
-- Only files under /tmp can be written
+- Only files under /home/workspace can be written
 - Parent directories will be created if needed"""
 
     parameters = {
@@ -31,7 +31,7 @@ Constraints:
         "properties": {
             "path": {
                 "type": "string",
-                "description": "File path (relative to /tmp or absolute path under /tmp)"
+                "description": "File path (relative to /home/workspace or absolute path under /home/workspace)"
             },
             "content": {
                 "type": "string",
@@ -74,9 +74,9 @@ Constraints:
         if '..' in path:
             raise ValueError("路径不能包含 '..'")
 
-        # 如果不是以 tmp 开头，添加 tmp 前缀
-        if not path.startswith('tmp/'):
-            path = f"tmp/{path}"
+        # 如果不是以 home/workspace 开头，添加前缀
+        if not path.startswith('home/workspace/'):
+            path = f"home/workspace/{path}"
 
         # 返回绝对路径
         return True, f"/{path}"

@@ -222,8 +222,18 @@ class ChatOrchestrator:
                     )
                 else:
                     await self._update_task_status(task_id, TaskStatus.WAITING_USER)
+
+                # 等待用户输入时清理沙箱
+                await self._cleanup_sandbox_if_bound(conversation_id)
+
                 logger.info(f"[编排器] 任务再次等待用户输入 | task_id: {task_id}")
             else:
+                # 任务完成前，收集并交付沙箱中的文件
+                await self._deliver_sandbox_files(task_id, conversation_id)
+
+                # 清理沙箱容器
+                await self._cleanup_sandbox_if_bound(conversation_id)
+
                 await self._update_task_status(task_id, TaskStatus.COMPLETED)
                 logger.info(f"[编排器] 任务完成 | task_id: {task_id}")
 
@@ -232,6 +242,8 @@ class ChatOrchestrator:
                 f"[编排器] 恢复任务失败 | task_id: {task_id}, error: {e}",
                 exc_info=True,
             )
+            # 确保在异常情况下也清理沙箱
+            await self._cleanup_sandbox_if_bound(conversation_id)
             await self._handle_task_error(task_id, e)
 
     async def _bind_resources(
@@ -391,11 +403,7 @@ class ChatOrchestrator:
             )
 
             # 9. 执行Agent
-            try:
-                result = await agent.execute(task)
-            finally:
-                # 任务执行完成后清理沙箱容器（如果有绑定的话）
-                await self._cleanup_sandbox_if_bound(request.conversation_id)
+            result = await agent.execute(task)
 
             logger.info(
                 f"[编排器] Agent执行完成 | "
@@ -421,6 +429,10 @@ class ChatOrchestrator:
                     )
                 else:
                     await self._update_task_status(task_id, TaskStatus.WAITING_USER)
+
+                # 等待用户输入时也需要清理沙箱（工作区会被同步到 MinIO）
+                await self._cleanup_sandbox_if_bound(request.conversation_id)
+
                 logger.info(
                     f"[编排器] 任务等待用户输入 | "
                     f"task_id: {task_id}, "
@@ -429,6 +441,9 @@ class ChatOrchestrator:
             else:
                 # 任务完成前，收集并交付沙箱中的文件
                 await self._deliver_sandbox_files(task_id, request.conversation_id)
+
+                # 清理沙箱容器
+                await self._cleanup_sandbox_if_bound(request.conversation_id)
 
                 await self._update_task_status(task_id, TaskStatus.COMPLETED)
                 logger.info(f"[编排器] 任务完成 | task_id: {task_id}")
@@ -442,6 +457,8 @@ class ChatOrchestrator:
                 f"[编排器] 任务执行失败 | task_id: {task_id}, error: {e}",
                 exc_info=True,
             )
+            # 确保在异常情况下也清理沙箱
+            await self._cleanup_sandbox_if_bound(request.conversation_id)
             await self._handle_task_error(task_id, e)
 
     async def _update_task_status(self, task_id: str, status: TaskStatus) -> None:
@@ -583,13 +600,17 @@ class ChatOrchestrator:
             task_id: 任务ID
             conversation_id: 会话ID
         """
+        logger.info(f"[编排器] 开始文件交付 | task_id: {task_id}, conversation_id: {conversation_id}")
+
         try:
             from src.sandbox.application.file_delivery_service import get_file_delivery_service
 
             delivery_service = await get_file_delivery_service()
             if delivery_service is None:
-                logger.debug(f"[编排器] 文件交付服务不可用，跳过文件交付 | task_id: {task_id}")
+                logger.info(f"[编排器] 文件交付服务不可用，跳过文件交付 | task_id: {task_id}")
                 return
+
+            logger.info(f"[编排器] 文件交付服务已获取，开始收集文件 | task_id: {task_id}")
 
             files = await delivery_service.collect_and_deliver_files(
                 task_id=task_id,
@@ -599,11 +620,11 @@ class ChatOrchestrator:
             if files:
                 logger.info(f"[编排器] 文件交付完成 | task_id: {task_id}, file_count: {len(files)}")
             else:
-                logger.debug(f"[编排器] 没有文件需要交付 | task_id: {task_id}")
+                logger.info(f"[编排器] 没有文件需要交付 | task_id: {task_id}")
 
         except Exception as e:
             # 文件交付失败不影响任务完成
-            logger.warning(f"[编排器] 文件交付失败: {e}")
+            logger.warning(f"[编排器] 文件交付失败: {e}", exc_info=True)
 
 
 # 全局单例

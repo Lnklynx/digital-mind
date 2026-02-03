@@ -21,11 +21,11 @@ Capabilities:
 - Text processing (grep, sed, awk, cat)
 - System queries (ps, df, env)
 - Pipes and redirects supported
-- Custom working directory (relative to /tmp)
+- Custom working directory (relative to /home/workspace)
 
 Constraints:
 - Network disabled by default (enable via allow_network)
-- Working directory: /tmp (or custom path under /tmp)
+- Working directory: /home/workspace (or custom path under /home/workspace)
 - Auto-terminated on timeout"""
 
     parameters = {
@@ -49,7 +49,7 @@ Constraints:
             },
             "working_dir": {
                 "type": "string",
-                "description": "Working directory relative to /tmp (e.g., 'mydir' -> /tmp/mydir). Cannot contain '..'."
+                "description": "Working directory relative to /home/workspace (e.g., 'mydir' -> /home/workspace/mydir). Cannot contain '..'."
             }
         },
         "required": ["command"]
@@ -81,7 +81,7 @@ Constraints:
                     return ToolResult(output="[错误] 工作目录不能包含 '..'")
 
                 # 拼接为绝对路径
-                abs_working_dir = f"/tmp/{working_dir}"
+                abs_working_dir = f"/home/workspace/{working_dir}"
 
                 # 修改命令，先切换到工作目录
                 command = f"cd {abs_working_dir} && {command}"
@@ -105,7 +105,7 @@ Constraints:
                     "stdout": result.stdout,
                     "stderr": result.stderr,
                     "error": result.error,
-                    "working_dir": abs_working_dir if working_dir else "/tmp",
+                    "working_dir": abs_working_dir if working_dir else "/home/workspace",
                 }, ensure_ascii=False)
             )
 

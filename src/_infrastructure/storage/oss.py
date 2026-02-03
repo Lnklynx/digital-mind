@@ -31,7 +31,11 @@ class OSSStorage(ObjectStorage):
             self, key: str, data: bytes, content_type: str = "application/octet-stream"
     ) -> None:
         """直接上传文件数据"""
-        self.bucket_obj.put_object(key, data)
+        headers = {
+            'Content-Type': content_type,
+            'Content-Disposition': 'inline',  # 浏览器内联显示而不是下载
+        }
+        self.bucket_obj.put_object(key, data, headers=headers)
 
     def get_object(self, key: str) -> bytes:
         """下载文件"""
@@ -51,7 +55,11 @@ class OSSStorage(ObjectStorage):
 
     def presign_get(self, key: str, expires: int = 3600) -> str:
         """生成预签名下载 URL"""
-        return self.bucket_obj.sign_url("GET", key, expires)
+        # 添加 response-content-disposition 参数，强制浏览器内联显示而不是下载
+        params = {
+            'response-content-disposition': 'inline'
+        }
+        return self.bucket_obj.sign_url("GET", key, expires, params=params)
 
     def exists(self, key: str) -> bool:
         """检查文件是否存在"""

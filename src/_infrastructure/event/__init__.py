@@ -22,10 +22,13 @@
 # Domain exports
 from .domain import (
     AgentThoughtData,
+    BrowserFrameData,
+    DeliveryFile,
     EventData,
     EventMetadata,
     EventSubscriber,
     EventType,
+    FilesDeliveryData,
     FinalAnswerData,
     LLMStatusData,
     TaskEvent,
@@ -66,6 +69,9 @@ __all__ = [
     "UserMessageData",
     "UserInputRequestData",
     "UserResponseData",
+    "BrowserFrameData",
+    "DeliveryFile",
+    "FilesDeliveryData",
     "EventMetadata",
     "UsageMeta",
     "EventSubscriber",

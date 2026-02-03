@@ -26,7 +26,7 @@ Capabilities:
 
 Constraints:
 - No network access
-- Working directory: /tmp/code_exec_{uuid}
+- Working directory: /home/workspace/code_exec_{uuid}
 - Auto-terminated on timeout"""
 
     parameters = {
@@ -59,7 +59,7 @@ Constraints:
 
         # 生成唯一的执行目录
         exec_id = str(uuid.uuid4())[:8]
-        exec_dir = f"/tmp/code_exec_{exec_id}"
+        exec_dir = f"/home/workspace/code_exec_{exec_id}"
         code_file = f"{exec_dir}/main.py"
 
         try:

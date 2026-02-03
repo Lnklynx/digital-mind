@@ -19,10 +19,10 @@ class ReadFileTool(Tool):
 Capabilities:
 - Read text files with specified encoding
 - Size limit protection (default 1MB)
-- Path validation (restricted to /tmp)
+- Path validation (restricted to /home/workspace)
 
 Constraints:
-- Only files under /tmp are accessible
+- Only files under /home/workspace are accessible
 - Files larger than max_size will be rejected
 - Binary files should use appropriate encoding"""
 
@@ -31,7 +31,7 @@ Constraints:
         "properties": {
             "path": {
                 "type": "string",
-                "description": "File path (relative to /tmp or absolute path under /tmp)"
+                "description": "File path (relative to /home/workspace or absolute path under /home/workspace)"
             },
             "encoding": {
                 "type": "string",
@@ -71,9 +71,9 @@ Constraints:
         if '..' in path:
             raise ValueError("路径不能包含 '..'")
 
-        # 如果不是以 tmp 开头，添加 tmp 前缀
-        if not path.startswith('tmp/'):
-            path = f"tmp/{path}"
+        # 如果不是以 home/workspace 开头，添加前缀
+        if not path.startswith('home/workspace/'):
+            path = f"home/workspace/{path}"
 
         # 返回绝对路径
         return True, f"/{path}"

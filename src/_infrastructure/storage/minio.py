@@ -59,8 +59,15 @@ class MinIOStorage(ObjectStorage):
 
     def presign_get(self, key: str, expires: int = 3600) -> str:
         """生成预签名下载 URL"""
+        # 添加 response-content-disposition 参数，强制浏览器内联显示而不是下载
+        response_headers = {
+            'response-content-disposition': 'inline'
+        }
         return self.client.presigned_get_object(
-            self.bucket, key, expires=timedelta(seconds=expires)
+            self.bucket,
+            key,
+            expires=timedelta(seconds=expires),
+            response_headers=response_headers
         )
 
     def exists(self, key: str) -> bool:
