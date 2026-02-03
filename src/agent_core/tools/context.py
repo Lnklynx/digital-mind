@@ -4,6 +4,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from src._infrastructure.event.domain import BrowserFrameData
+
 
 @dataclass
 class ToolExecutionContext:
@@ -34,3 +36,4 @@ class ToolResult(BaseModel):
     ref_id: Optional[str] = None
     pending_user_input: Optional[PendingUserInput] = None
     skip_compression: bool = False
+    browser_frame: Optional[BrowserFrameData] = None

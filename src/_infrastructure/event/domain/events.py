@@ -61,12 +61,24 @@ class FinalAnswerData(BaseModel):
     metadata: Optional[EventMetadata] = None
 
 
+class BrowserFrameData(BaseModel):
+    """浏览器帧数据"""
+    frame_id: str = Field(..., description="帧唯一标识")
+    url: str = Field(default="", description="当前页面 URL")
+    title: str = Field(default="", description="当前页面标题")
+    image_url: str = Field(..., description="截图预览 URL")
+    width: int = Field(default=1280, description="帧宽度")
+    height: int = Field(default=720, description="帧高度")
+    timestamp: float = Field(..., description="截图时间戳")
+
+
 class ToolResultData(BaseModel):
     """工具执行结果数据 - 完整的工具调用信息（输入+输出）"""
     tool_name: str = Field(..., description="工具名称")
     tool_call_id: str = Field(..., description="工具调用唯一标识")
     tool_input: Dict[str, Any] = Field(..., description="工具输入参数")
     tool_output: str = Field(..., description="工具输出结果")
+    browser_frame: Optional[BrowserFrameData] = Field(default=None, description="浏览器截图帧（browser_use工具专用）")
 
 
 class UserMessageData(BaseModel):
@@ -85,17 +97,6 @@ class UserResponseData(BaseModel):
     """用户响应数据"""
     content: str = Field(..., description="用户响应内容")
     tool_call_id: str = Field(..., description="对应的工具调用ID")
-
-
-class BrowserFrameData(BaseModel):
-    """浏览器帧数据"""
-    frame_id: str = Field(..., description="帧唯一标识")
-    url: str = Field(default="", description="当前页面 URL")
-    title: str = Field(default="", description="当前页面标题")
-    image_url: str = Field(..., description="截图预览 URL")
-    width: int = Field(default=1280, description="帧宽度")
-    height: int = Field(default=720, description="帧高度")
-    timestamp: float = Field(..., description="截图时间戳")
 
 
 # ========== 文件交付数据模型 ==========

@@ -361,6 +361,7 @@ class AgentExecutor:
                 await callbacks.on_tool_start(task_id, tool_name, tool_call_id, tool_args)
 
             logger.info(f"执行工具: {tool_name} | call_id: {tool_call_id}")
+            browser_frame = None
             try:
                 tool = services.tool_registry.get(tool_name)
                 if not tool:
@@ -376,6 +377,7 @@ class AgentExecutor:
                 result = await tool.execute(ctx=ctx, _tool_call_id=tool_call_id, **tool_args)
                 # 提取输出和元数据
                 output = result.output or ""
+                browser_frame = result.browser_frame
                 if result.pending_user_input:
                     pending = ToolPendingUserInput(
                         tool_call_id=result.pending_user_input.tool_call_id,
@@ -417,7 +419,7 @@ class AgentExecutor:
 
             # 发送工具结果事件
             if callbacks:
-                await callbacks.on_tool_end(task_id, tool_name, tool_call_id, tool_args, output)
+                await callbacks.on_tool_end(task_id, tool_name, tool_call_id, tool_args, output, browser_frame)
 
             # 构建tool消息，如果是压缩后的结果则标记为 TOOL_SUMMARY
             content_type = ContentType.TOOL_SUMMARY if is_compressed else ContentType.ORIGINAL

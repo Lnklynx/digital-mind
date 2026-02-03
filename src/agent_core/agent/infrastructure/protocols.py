@@ -3,7 +3,7 @@
 定义执行过程中需要的服务接口和回调接口。
 """
 from dataclasses import dataclass
-from typing import Protocol, TYPE_CHECKING
+from typing import Protocol, TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from src._shared.domain import ChatMessage
@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from src.agent_core.context.application.context_service import ContextService
     from src._infrastructure.llm import LLMResponse, ModelClient
     from src.agent_core.tools.core.registry import ToolRegistry
+    from src._infrastructure.event.domain import BrowserFrameData
 
 
 @dataclass
@@ -55,7 +56,8 @@ class ExecutionCallbacks(Protocol):
             tool_name: str,
             tool_call_id: str,
             args: dict,
-            output: str
+            output: str,
+            browser_frame: Optional["BrowserFrameData"] = None
     ) -> None:
         """工具执行结束"""
         ...

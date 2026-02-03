@@ -179,7 +179,8 @@ class Agent:
                     tool_name: str,
                     tool_call_id: str,
                     args: dict,
-                    output: str
+                    output: str,
+                    browser_frame=None
             ) -> None:
                 await agent._emit_event(
                     task_id,
@@ -192,6 +193,7 @@ class Agent:
                             tool_call_id=tool_call_id,
                             tool_input=args,
                             tool_output=output,
+                            browser_frame=browser_frame,
                         ),
                     ),
                 )
