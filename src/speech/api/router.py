@@ -8,7 +8,7 @@ from .schemas import (
     PresignUploadRequest,
     PresignUploadResponse,
 )
-from ..._infrastructure.storage import get_storage
+from ..._infrastructure.storage import get_oss_storage
 from ..._shared.kernel.context_var import user_info
 
 router = APIRouter(prefix="/speech", tags=["speech"])
@@ -36,7 +36,7 @@ async def presign_upload(
     - **filename**: 文件名
     - **content_type**: 内容类型（默认 audio/wav）
     """
-    storage = get_storage()
+    storage = get_oss_storage()
     user_id = user_info.get().user_id
 
     # 检查是否有 get_public_url 方法（OSS 存储）

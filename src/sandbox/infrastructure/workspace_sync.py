@@ -10,8 +10,8 @@ from typing import Optional, List
 from opensandbox import Sandbox
 from opensandbox.models.filesystem import SearchEntry, EntryInfo
 
+from src._infrastructure.storage import get_storage
 from src._shared.utils.logger import get_logger
-from src._infrastructure.storage.minio import MinIOStorage
 
 logger = get_logger(__name__)
 
@@ -31,13 +31,9 @@ class WorkspaceSyncService:
     - 管理工作区存储生命周期
     """
 
-    def __init__(self, storage: MinIOStorage):
-        """初始化工作区同步服务
-
-        Args:
-            storage: MinIO 存储客户端
-        """
-        self._storage = storage
+    def __init__(self, ):
+        """初始化工作区同步服务"""
+        self._storage = get_storage()
 
     def _get_archive_key(self, conversation_id: str) -> str:
         """获取工作区归档的存储 key"""
@@ -306,9 +302,7 @@ def get_workspace_sync_service() -> Optional[WorkspaceSyncService]:
     global _workspace_sync_service
     if _workspace_sync_service is None:
         try:
-            from src._infrastructure.storage.minio import get_minio_storage
-            storage = get_minio_storage()
-            _workspace_sync_service = WorkspaceSyncService(storage)
+            _workspace_sync_service = WorkspaceSyncService()
         except Exception as e:
             logger.warning(f"初始化工作区同步服务失败: {e}")
             return None
