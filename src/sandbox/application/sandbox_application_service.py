@@ -280,15 +280,26 @@ class SandboxApplicationService:
                     and self._workspace_sync is not None
             ):
                 try:
-                    restored = await self._workspace_sync.download_workspace(
+                    # 优先使用增量下载
+                    restored = await self._workspace_sync.download_workspace_incremental(
                         sandbox=container.sandbox_instance,
                         conversation_id=conversation_id,
                         workspace_path=work_dir,
                     )
+
+                    # 如果增量下载失败,尝试全量下载作为备用
+                    if not restored:
+                        logger.debug("增量下载失败,尝试全量下载")
+                        restored = await self._workspace_sync.download_workspace(
+                            sandbox=container.sandbox_instance,
+                            conversation_id=conversation_id,
+                            workspace_path=work_dir,
+                        )
+
                     if restored:
                         logger.info(
                             "工作区已从存储恢复",
-                            extra={"conversation_id": conversation_id}
+                            extra={\"conversation_id\": conversation_id}
                         )
                         # 更新数据库中的恢复状态
                         async with async_session() as db_session:
@@ -345,11 +356,23 @@ class SandboxApplicationService:
         ):
             try:
                 work_dir = str(session.workspace_path)
-                success = await self._workspace_sync.upload_workspace(
+
+                # 优先使用增量同步
+                success = await self._workspace_sync.sync_workspace_incremental(
                     sandbox=session.bound_sandbox,
                     conversation_id=conversation_id,
                     workspace_path=work_dir,
                 )
+
+                # 如果增量同步失败,尝试全量同步作为备用
+                if not success:
+                    logger.debug("增量同步失败,尝试全量同步")
+                    success = await self._workspace_sync.upload_workspace(
+                        sandbox=session.bound_sandbox,
+                        conversation_id=conversation_id,
+                        workspace_path=work_dir,
+                    )
+
                 if success:
                     logger.info(
                         "工作区已同步到存储",
