@@ -155,6 +155,22 @@ class ContainerPoolDomainService:
 
             container = self._containers[container_id]
 
+            # 清理工作区（避免数据泄露）
+            if container.sandbox_instance:
+                try:
+                    await container.sandbox_instance.commands.run(
+                        "rm -rf /home/workspace/*"
+                    )
+                    logger.debug(
+                        "容器工作区已清理",
+                        extra={"container_id": container_id[:12]}
+                    )
+                except Exception as e:
+                    logger.warning(
+                        "清理容器工作区失败",
+                        extra={"container_id": container_id[:12], "error": str(e)}
+                    )
+
             # 检查是否应该退役
             if container.should_retire(self.max_use_count, self.max_lifetime_seconds):
                 logger.info(

@@ -56,6 +56,18 @@ class SandboxSessionModel(SQLModelBase, table=True):
         default=None,
         description="终止时间"
     )
+    workspace_restored: bool = Field(
+        default=False,
+        description="工作区是否已从 MinIO 恢复"
+    )
+    last_sync_at: Optional[datetime] = Field(
+        default=None,
+        description="最后同步时间"
+    )
+    sync_version: int = Field(
+        default=0,
+        description="同步版本号（用于增量同步）"
+    )
     extra: Optional[Dict[str, Any]] = Field(
         default=None,
         sa_column=Column(JSONB, nullable=True),

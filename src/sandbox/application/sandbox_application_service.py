@@ -71,8 +71,6 @@ class SandboxApplicationService:
 
         # 内存中的会话缓存
         self._sessions: Dict[str, Sandbox] = {}
-        # 记录已恢复工作区的会话（避免重复恢复）
-        self._restored_sessions: set[str] = set()
         # 会话创建锁（防止并发创建同一会话）
         self._session_locks: Dict[str, asyncio.Lock] = {}
         self._locks_lock = asyncio.Lock()
@@ -126,6 +124,9 @@ class SandboxApplicationService:
                         execution_count=db_record.execution_count,
                         created_at=db_record.created_at,
                         last_used_at=db_record.last_used_at,
+                        workspace_restored=db_record.workspace_restored,
+                        last_sync_at=db_record.last_sync_at,
+                        sync_version=db_record.sync_version,
                     )
                     self._sessions[conversation_id] = session
                     return session
@@ -152,6 +153,9 @@ class SandboxApplicationService:
                             execution_count=db_record.execution_count,
                             created_at=db_record.created_at,
                             last_used_at=db_record.last_used_at,
+                            workspace_restored=db_record.workspace_restored,
+                            last_sync_at=db_record.last_sync_at,
+                            sync_version=db_record.sync_version,
                         )
                         self._sessions[conversation_id] = session
                         return session
@@ -165,8 +169,8 @@ class SandboxApplicationService:
             user_id: Optional[str] = None,
     ) -> Sandbox:
         """创建新的沙箱会话"""
-        # 使用沙箱内的工作区路径（不在本地创建目录）
-        workspace_path = self.workspace_base_dir / conversation_id
+        # 使用沙箱内的工作区路径（统一使用 /home/workspace）
+        workspace_path = self.workspace_base_dir
 
         # 创建会话实体
         session = Sandbox(
@@ -272,7 +276,7 @@ class SandboxApplicationService:
 
             # 恢复工作区（如果需要）
             if (
-                    conversation_id not in self._restored_sessions
+                    not session.workspace_restored
                     and self._workspace_sync is not None
             ):
                 try:
@@ -286,7 +290,17 @@ class SandboxApplicationService:
                             "工作区已从存储恢复",
                             extra={"conversation_id": conversation_id}
                         )
-                    self._restored_sessions.add(conversation_id)
+                        # 更新数据库中的恢复状态
+                        async with async_session() as db_session:
+                            session_repo = SessionRepository(db_session)
+                            await session_repo.update_workspace_restored(
+                                conversation_id=conversation_id,
+                                restored=True,
+                            )
+                            await db_session.commit()
+                        # 更新内存中的状态
+                        session.workspace_restored = True
+                        session.last_sync_at = datetime.now()
                 except Exception as e:
                     logger.warning(
                         "恢复工作区失败",
