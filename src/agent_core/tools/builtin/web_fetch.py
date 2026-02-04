@@ -7,6 +7,11 @@ from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
+# 安全限制常量
+MAX_DOWNLOAD_SIZE = 5 * 1024 * 1024  # 5MB
+HARD_LIMIT_CHARS = 50_000  # 50KB 字符
+ALLOWED_CONTENT_TYPES = ["text/html", "text/plain"]
+
 
 class WebFetchTool(Tool):
     """Fetch URL content with intelligent extraction"""
@@ -96,8 +101,49 @@ Features:
                 })
                 response.raise_for_status()
 
+            # 第一层防护：Content-Length 预检
+            content_length = response.headers.get("content-length")
+            if content_length:
+                size_bytes = int(content_length)
+                if size_bytes > MAX_DOWNLOAD_SIZE:
+                    size_mb = size_bytes / (1024 * 1024)
+                    return ToolResult(
+                        output=f"错误: 文件过大 ({size_mb:.2f}MB)，超过 5MB 限制。"
+                               f"建议使用其他方式获取内容或联系管理员调整限制。"
+                    )
+
+            # 第二层防护：Content-Type 限制
             content_type = response.headers.get("content-type", "")
-            raw_content = response.text
+            if not any(allowed in content_type for allowed in ALLOWED_CONTENT_TYPES):
+                return ToolResult(
+                    output=f"错误: 不支持的内容类型 '{content_type}'。\n"
+                           f"仅支持 HTML (text/html) 和纯文本 (text/plain) 内容。\n"
+                           f"PDF、图片、视频等文件类型不支持。"
+                )
+
+            # 第三层防护：流式下载保护（针对无 Content-Length 的响应）
+            if not content_length:
+                logger.info(f"[WebFetchTool] 响应无 Content-Length，使用流式下载")
+                chunks = []
+                total_size = 0
+                async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as stream_client:
+                    async with stream_client.stream("GET", url, headers={
+                        "User-Agent": "Mozilla/5.0 (compatible; DigitalMindBot/1.0)"
+                    }) as stream_response:
+                        stream_response.raise_for_status()
+                        async for chunk in stream_response.aiter_bytes():
+                            total_size += len(chunk)
+                            if total_size > MAX_DOWNLOAD_SIZE:
+                                size_mb = total_size / (1024 * 1024)
+                                return ToolResult(
+                                    output=f"错误: 下载超过 5MB 限制（已下载 {size_mb:.2f}MB），已停止。"
+                                )
+                            chunks.append(chunk)
+                raw_content = b"".join(chunks).decode("utf-8", errors="ignore")
+            else:
+                raw_content = response.text
+
+            content_type = response.headers.get("content-type", "")
             metadata = {}
 
             # 根据参数决定是否提取内容
@@ -113,6 +159,12 @@ Features:
             # 根据参数决定是否截断
             if truncate:
                 content = self._smart_truncate(content, max_length)
+
+            # 第四层防护：硬限制截断（安全保护）
+            if len(content) > HARD_LIMIT_CHARS:
+                logger.warning(f"[WebFetchTool] 内容超过硬限制 ({len(content)} > {HARD_LIMIT_CHARS})，强制截断")
+                content = self._smart_truncate(content, HARD_LIMIT_CHARS)
+                content += f"\n\n---\n[安全保护: 内容已强制截断至 {HARD_LIMIT_CHARS} 字符]"
 
             # 格式化输出
             output = self._format_output(url, content, metadata)
