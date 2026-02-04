@@ -539,7 +539,7 @@ Limitations:
 
     def _build_frame_data(
             self,
-            preview_url: str,
+            resource_id: str,
             url: str = "",
             title: str = "",
             width: int = 1280,
@@ -552,7 +552,7 @@ Limitations:
             frame_id=str(uuid.uuid4()),
             url=url,
             title=title,
-            image_url=preview_url,
+            resource_id=resource_id,
             width=width,
             height=height,
             timestamp=time.time(),
@@ -621,10 +621,9 @@ result["data"] = {{
                 size=len(screenshot_bytes),
             )
 
-            preview_url = resource_service.get_preview_url(resource)
             logger.debug(f"浏览器帧已生成 | url: {current_url}")
             return self._build_frame_data(
-                preview_url=preview_url,
+                resource_id=resource.file_id,
                 url=current_url,
                 title=current_title,
                 width=width,
@@ -840,7 +839,7 @@ result["data"] = {{
             browser_frame = None
             if should_push_frame:
                 browser_frame = self._build_frame_data(
-                    preview_url=preview_url,
+                    resource_id=resource.file_id,
                     url=current_url,
                     title=current_title,
                     width=width,

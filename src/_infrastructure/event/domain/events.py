@@ -66,7 +66,7 @@ class BrowserFrameData(BaseModel):
     frame_id: str = Field(..., description="帧唯一标识")
     url: str = Field(default="", description="当前页面 URL")
     title: str = Field(default="", description="当前页面标题")
-    image_url: str = Field(..., description="截图预览 URL")
+    resource_id: str = Field(..., description="截图资源 ID")
     width: int = Field(default=1280, description="帧宽度")
     height: int = Field(default=720, description="帧高度")
     timestamp: float = Field(..., description="截图时间戳")
