@@ -683,4 +683,100 @@ class SandboxApplicationService:
         finally:
             executor.clear_sandbox()
             await self.container_pool.release(container.container_id)
+
+    async def preheat_workspace(
+            self,
+            conversation_id: str,
+            user_id: Optional[str] = None,
+    ) -> bool:
+        """预热沙箱工作区（后台任务）
+
+        提前创建会话并恢复工作区，减少首次执行延迟。
+        预热失败不应影响任务创建。
+
+        Args:
+            conversation_id: 会话ID
+            user_id: 用户ID
+
+        Returns:
+            bool: 是否成功预热
+        """
+        try:
+            # 1. 获取或创建会话
+            session = await self.get_or_create_session(conversation_id, user_id)
+
+            # 2. 如果工作区已恢复，无需预热
+            if session.workspace_restored:
+                logger.debug(
+                    "工作区已恢复，跳过预热",
+                    extra={"conversation_id": conversation_id}
+                )
+                return True
+
+            # 3. 检查 MinIO 是否存在历史数据
+            if self._workspace_sync is None:
+                logger.debug("工作区同步服务未配置，跳过预热")
+                return False
+
+            if not self._workspace_sync.workspace_exists(conversation_id):
+                logger.debug(
+                    "MinIO 中无历史数据，跳过预热",
+                    extra={"conversation_id": conversation_id}
+                )
+                return False
+
+            # 4. 获取临时容器用于恢复
+            container = await self.container_pool.acquire(conversation_id)
+            if container is None:
+                logger.warning(
+                    "无法获取容器进行预热",
+                    extra={"conversation_id": conversation_id}
+                )
+                return False
+
+            try:
+                # 5. 恢复工作区
+                work_dir = str(session.workspace_path)
+                restored = await self._workspace_sync.download_workspace(
+                    sandbox=container.sandbox_instance,
+                    conversation_id=conversation_id,
+                    workspace_path=work_dir,
+                )
+
+                if restored:
+                    # 6. 更新数据库中的恢复状态
+                    async with async_session() as db_session:
+                        session_repo = SessionRepository(db_session)
+                        await session_repo.update_workspace_restored(
+                            conversation_id=conversation_id,
+                            restored=True,
+                        )
+                        await db_session.commit()
+
+                    # 7. 更新内存中的状态
+                    session.workspace_restored = True
+                    session.last_sync_at = datetime.now()
+
+                    logger.info(
+                        "沙箱工作区预热完成",
+                        extra={"conversation_id": conversation_id}
+                    )
+                    return True
+                else:
+                    logger.debug(
+                        "工作区恢复失败",
+                        extra={"conversation_id": conversation_id}
+                    )
+                    return False
+
+            finally:
+                # 8. 释放临时容器
+                await self.container_pool.release(container.container_id)
+
+        except Exception as e:
+            logger.warning(
+                "沙箱工作区预热失败",
+                extra={"conversation_id": conversation_id, "error": str(e)}
+            )
+            return False
             session.deactivate()
