@@ -17,3 +17,6 @@ wheels/
 
 logs
 docs
+
+# Git worktrees
+.worktrees/
