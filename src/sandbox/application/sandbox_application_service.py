@@ -280,21 +280,12 @@ class SandboxApplicationService:
                     and self._workspace_sync is not None
             ):
                 try:
-                    # 优先使用增量下载
+                    # 使用增量下载恢复工作区
                     restored = await self._workspace_sync.download_workspace_incremental(
                         sandbox=container.sandbox_instance,
                         conversation_id=conversation_id,
                         workspace_path=work_dir,
                     )
-
-                    # 如果增量下载失败,尝试全量下载作为备用
-                    if not restored:
-                        logger.debug("增量下载失败,尝试全量下载")
-                        restored = await self._workspace_sync.download_workspace(
-                            sandbox=container.sandbox_instance,
-                            conversation_id=conversation_id,
-                            workspace_path=work_dir,
-                        )
 
                     if restored:
                         logger.info(
@@ -357,25 +348,21 @@ class SandboxApplicationService:
             try:
                 work_dir = str(session.workspace_path)
 
-                # 优先使用增量同步
+                # 使用增量同步上传工作区
                 success = await self._workspace_sync.sync_workspace_incremental(
                     sandbox=session.bound_sandbox,
                     conversation_id=conversation_id,
                     workspace_path=work_dir,
                 )
 
-                # 如果增量同步失败,尝试全量同步作为备用
-                if not success:
-                    logger.debug("增量同步失败,尝试全量同步")
-                    success = await self._workspace_sync.upload_workspace(
-                        sandbox=session.bound_sandbox,
-                        conversation_id=conversation_id,
-                        workspace_path=work_dir,
-                    )
-
                 if success:
                     logger.info(
                         "工作区已同步到存储",
+                        extra={"conversation_id": conversation_id}
+                    )
+                else:
+                    logger.warning(
+                        "工作区同步失败",
                         extra={"conversation_id": conversation_id}
                     )
             except Exception as e:
