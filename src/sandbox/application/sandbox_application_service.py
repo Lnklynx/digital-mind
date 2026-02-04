@@ -299,7 +299,7 @@ class SandboxApplicationService:
                     if restored:
                         logger.info(
                             "工作区已从存储恢复",
-                            extra={\"conversation_id\": conversation_id}
+                            extra={"conversation_id": conversation_id}
                         )
                         # 更新数据库中的恢复状态
                         async with async_session() as db_session:
@@ -393,9 +393,6 @@ class SandboxApplicationService:
         container_id = session.unbind_container()
         if container_id:
             await self.container_pool.release(container_id)
-
-        # 清理恢复标记
-        self._restored_sessions.discard(conversation_id)
 
         logger.info(
             "容器已从沙箱解绑",
