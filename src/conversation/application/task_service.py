@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Optional
 
@@ -55,7 +56,34 @@ class TaskApplicationService:
             raise
 
         logger.info(f"创建任务 | task_id: {task_id}, conversation_id: {conversation_id}")
+
+        # 异步预热沙箱工作区（后台任务）
+        asyncio.create_task(
+            self._preheat_sandbox_workspace(conversation_id)
+        )
+
         return task_id
+
+    async def _preheat_sandbox_workspace(self, conversation_id: str) -> None:
+        """预热沙箱工作区（后台任务）
+
+        Args:
+            conversation_id: 会话ID
+        """
+        try:
+            # 动态导入，避免循环依赖
+            from src.sandbox import get_sandbox_manager
+
+            sandbox_service = await get_sandbox_manager()
+
+            # 提前预热工作区
+            await sandbox_service.preheat_workspace(conversation_id)
+
+        except Exception as e:
+            # 预热失败不应影响任务创建，只记录警告
+            logger.warning(
+                f"沙箱工作区预热失败 | conversation_id: {conversation_id}, error: {str(e)}"
+            )
 
     async def start_task(self, task_id: str) -> bool:
         """启动任务：验证状态转换 + 更新状态 + 发送事件"""

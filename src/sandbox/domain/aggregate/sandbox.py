@@ -43,6 +43,10 @@ class Sandbox:
     # 任务级别的容器绑定
     bound_container_id: Optional[str] = None
     bound_sandbox: Optional[ISandboxInstance] = None
+    # 工作区同步状态
+    workspace_restored: bool = False  # 工作区是否已从 MinIO 恢复
+    last_sync_at: Optional[datetime] = None  # 最后同步时间
+    sync_version: int = 0  # 同步版本号（用于增量同步）
 
     @property
     def is_active(self) -> bool:

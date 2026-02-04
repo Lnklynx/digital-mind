@@ -114,3 +114,32 @@ class SessionRepository:
         )
         await self.session.execute(stmt)
         logger.info(f"沙箱会话已删除: {conversation_id}")
+
+    async def update_workspace_restored(
+            self,
+            conversation_id: str,
+            restored: bool = True,
+            sync_version: Optional[int] = None,
+    ) -> None:
+        """更新工作区恢复状态
+
+        Args:
+            conversation_id: 会话ID
+            restored: 是否已恢复
+            sync_version: 同步版本号（可选）
+        """
+        values = {
+            "workspace_restored": restored,
+            "last_sync_at": datetime.now(),
+            "updated_at": datetime.now(),
+        }
+        if sync_version is not None:
+            values["sync_version"] = sync_version
+
+        stmt = (
+            update(SandboxSessionModel)
+            .where(SandboxSessionModel.conversation_id == conversation_id)
+            .values(**values)
+        )
+        await self.session.execute(stmt)
+        logger.debug(f"工作区恢复状态已更新: {conversation_id} -> {restored}")
