@@ -10,7 +10,7 @@ class ObjectStorage(ABC):
     def generate_key(self, user_id: str | None, filename: str) -> str:
         """生成存储 key"""
         ext = filename.rsplit(".", 1)[-1] if "." in filename else ""
-        prefix = str(user_id) if user_id else "anonymous"
+        prefix = str(user_id) if user_id else "1"
         return f"{prefix}/{uuid4().hex}.{ext}" if ext else f"{prefix}/{uuid4().hex}"
 
     @abstractmethod
