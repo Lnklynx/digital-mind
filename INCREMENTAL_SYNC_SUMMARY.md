@@ -3,10 +3,13 @@
 > **实施日期**: 2026-02-04
 > **分支**: feature/incremental-sync
 > **优先级**: P2
+> **状态**: ✅ 已完成并移除全量同步
 
 ## 概述
 
 实现了沙箱工作区的增量同步机制,只同步变更的文件而非全量打包,显著提升同步效率。
+
+**2026-02-04 更新**: 已移除全量同步代码(~200行),统一使用增量同步,代码更简洁。
 
 ## 实施内容
 
@@ -66,16 +69,29 @@
 **修改点**:
 
 #### `bind_container_to_session()` 方法
-- 优先使用 `download_workspace_incremental()` 恢复工作区
-- 失败时回退到 `download_workspace()` 全量下载
+- 使用 `download_workspace_incremental()` 恢复工作区
+- ~~失败时回退到全量下载~~ (已移除)
 
 #### `unbind_container_from_session()` 方法
-- 优先使用 `sync_workspace_incremental()` 同步工作区
-- 失败时回退到 `upload_workspace()` 全量上传
+- 使用 `sync_workspace_incremental()` 同步工作区
+- ~~失败时回退到全量上传~~ (已移除)
+
+### 4. 移除全量同步 (2026-02-04)
+
+**删除的方法** (~200 行):
+- `upload_workspace()` - 全量上传
+- `download_workspace()` - 全量下载
+- `_pack_workspace()` - tar.gz 打包
+- `_unpack_workspace()` - tar.gz 解包
+- `_get_archive_key()` - 归档文件 key
+
+**修改的方法**:
+- `workspace_exists()` - 改为检查清单文件
+- `delete_workspace()` - 改为删除清单文件
 
 ## MinIO 存储结构
 
-### 增量同步结构
+### 增量同步结构 (唯一格式)
 
 ```
 workspaces/{conversation_id}/
@@ -85,13 +101,6 @@ workspaces/{conversation_id}/
   │   │   └── input.json
   │   └── output.txt
   └── manifest.json       # 文件清单
-```
-
-### 全量同步结构(保留作为备用)
-
-```
-workspaces/{conversation_id}/
-  └── workspace.tar.gz    # 全量归档
 ```
 
 ## 技术特性
@@ -106,14 +115,14 @@ workspaces/{conversation_id}/
 - 显著提升大量小文件的同步速度
 
 ### 3. 容错机制
-- 增量同步失败时自动回退到全量同步
 - 单个文件失败不影响整体同步
 - 详细的日志记录
+- ~~增量同步失败时自动回退到全量同步~~ (已移除回退逻辑)
 
-### 4. 向后兼容
-- 保留全量同步方法作为备用
-- 首次同步或增量失败时使用全量同步
-- 不影响现有功能
+### 4. 代码简洁性
+- ~~保留全量同步方法作为备用~~ (已移除)
+- 统一使用增量同步,代码减少 ~200 行
+- 存储结构单一,维护成本更低
 
 ## 性能优势
 
