@@ -11,7 +11,7 @@ logger = get_logger(__name__)
 
 
 class QwenVision(BaseVision):
-    """阿里云通义千问视觉模型（qwen-vl-max）
+    """阿里云通义千问视觉模型（qwen3-vl-plus）
 
     通过 DashScope API 调用多模态视觉模型，支持：
     - 图像理解和描述
@@ -23,7 +23,7 @@ class QwenVision(BaseVision):
     def __init__(
             self,
             api_key: str,
-            model: str = "qwen-vl-max",
+            model: str = "qwen3-vl-plus",
             base_url: str | None = None,
     ):
         self.api_key = api_key
@@ -40,27 +40,24 @@ class QwenVision(BaseVision):
         Returns:
             VisionResponse: 图像分析结果
         """
-        # 构建多模态内容
+        # 构建多模态内容（DashScope 原生格式）
         content = []
 
         # 添加图像
         if request.image_url:
             content.append({
-                "type": "image_url",
-                "image_url": {"url": request.image_url}
+                "image": request.image_url
             })
         elif request.image_base64:
             # DashScope 支持 data URI 格式
             content.append({
-                "type": "image_url",
-                "image_url": {"url": f"data:image/png;base64,{request.image_base64}"}
+                "image": f"data:image/png;base64,{request.image_base64}"
             })
         else:
             raise ValueError("必须提供 image_url 或 image_base64")
 
         # 添加文本提示
         content.append({
-            "type": "text",
             "text": request.prompt
         })
 

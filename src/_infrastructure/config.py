@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     summary_model: str = "qwen-turbo"
 
     # 视觉模型配置
-    vision_model: str = "qwen-vl-max"  # 默认使用通义千问视觉模型
+    vision_model: str = "qwen3-vl-plus"  # 默认使用通义千问视觉模型
     vision_api_key: str = ""  # 为空时使用 qwen_api_key
 
     # 图像生成模型配置
@@ -102,7 +102,7 @@ class Settings(BaseSettings):
 
     # 浏览器可视化配置
     browser_visualization_enabled: bool = True  # 是否启用浏览器可视化
-    browser_frame_quality: int = 80  # 截图 JPEG 质量 (1-100)
+    browser_frame_quality: int = 85  # 截图 JPEG 质量 (1-100)
 
     # 搜索工具 API Keys
     serpapi_key: str = ""

@@ -1,4 +1,5 @@
 """图像分析工具 - 识图能力"""
+import base64
 from ..core.tool import Tool
 from ..context import ToolResult
 from src._infrastructure.llm.application.client import model_client
@@ -91,12 +92,16 @@ class ImageAnalysisTool(Tool):
         if not image_url and not resource_id:
             return ToolResult(output="错误: 必须提供 image_url 或 resource_id")
 
-        # 处理资源 ID（从存储服务获取 URL）
+        # 处理资源 ID（从存储服务获取 base64 数据）
         actual_image_url = image_url
-        if resource_id and not image_url:
-            actual_image_url = await self._get_resource_url(resource_id)
-            if not actual_image_url:
-                return ToolResult(output=f"错误: 无法获取资源 {resource_id} 的 URL")
+        image_base64 = None
+
+        if resource_id:
+            # 使用 base64 方式处理本地资源
+            image_base64 = await self._get_resource_base64(resource_id)
+            if not image_base64:
+                return ToolResult(output=f"错误: 无法获取资源 {resource_id} 的数据")
+            actual_image_url = None  # 使用 base64 时不需要 URL
 
         # 构建完整提示词
         mode_prefix = self.MODE_PROMPTS.get(mode, "")
@@ -104,7 +109,7 @@ class ImageAnalysisTool(Tool):
 
         # 获取配置
         settings = get_settings()
-        vision_model = settings.vision_model if hasattr(settings, 'vision_model') else "qwen-vl-max"
+        vision_model = settings.vision_model if hasattr(settings, 'vision_model') else "qwen3-vl-plus"
 
         logger.info(f"[ImageAnalysisTool] 开始分析 | model={vision_model}, mode={mode}, prompt={prompt[:50]}...")
 
@@ -114,6 +119,7 @@ class ImageAnalysisTool(Tool):
                 model=vision_model,
                 prompt=full_prompt,
                 image_url=actual_image_url,
+                image_base64=image_base64,
                 detail=detail,
             )
 
@@ -133,21 +139,28 @@ class ImageAnalysisTool(Tool):
             logger.error(f"[ImageAnalysisTool] 分析失败 | error={str(e)}")
             return ToolResult(output=f"图像分析失败: {str(e)}")
 
-    async def _get_resource_url(self, resource_id: str) -> str | None:
-        """从存储服务获取资源 URL
+    async def _get_resource_base64(self, resource_id: str) -> str | None:
+        """从存储服务获取资源的 base64 编码数据
 
         Args:
             resource_id: 资源 ID
 
         Returns:
-            资源的访问 URL，如果获取失败返回 None
+            资源的 base64 编码字符串，如果获取失败返回 None
         """
         try:
             from src._infrastructure.storage import get_storage_service
             storage = get_storage_service()
-            return await storage.get_url(resource_id)
+
+            # 获取文件字节数据
+            file_data = storage.get_object(resource_id)
+
+            # 转换为 base64 编码
+            base64_data = base64.b64encode(file_data).decode('utf-8')
+
+            return base64_data
         except Exception as e:
-            logger.error(f"[ImageAnalysisTool] 获取资源 URL 失败 | resource_id={resource_id}, error={str(e)}")
+            logger.error(f"[ImageAnalysisTool] 获取资源 base64 失败 | resource_id={resource_id}, error={str(e)}")
             return None
 
     def _format_output(self, content: str, mode: str, usage=None) -> str:
