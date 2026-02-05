@@ -211,12 +211,14 @@ class AgentExecutor:
             callbacks=callbacks,
         )
 
-        # 构建系统prompt
+        # 构建系统prompt（传递 task_id，PromptBuilder 会从任务中读取资源引用）
         current_query = messages[-1].content if messages else ""
         system_prompt = await services.prompt_builder.build_system_prompt(
             current_query=current_query,
             iteration=iteration,
             user_id=None,
+            task_id=task_id,
+            conversation_id=conversation_id,
         )
 
         # 准备请求

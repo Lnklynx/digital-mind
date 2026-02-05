@@ -11,6 +11,7 @@ class EntityInfo:
     """
     name: str  # 实体名称
     entity_type: str  # 实体类型：person, project, technology, concept, organization, other
+    description: str | None = None  # 实体描述（简洁的说明）
     relation_type: str = "context"  # 关系类型：subject, object, context
 
     def __post_init__(self):

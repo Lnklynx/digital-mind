@@ -108,6 +108,7 @@ class MemoryApplicationService:
                     EntityInfo(
                         name=e.name,
                         entity_type=e.entity_type,
+                        description=e.description,  # 传递 description
                         relation_type="context",  # 默认为 context
                     )
                     for e in item.entities

@@ -108,9 +108,9 @@ from src.conversation import (
     TaskStatus,
 
     # 应用服务（单例）
-    convo_service,              # ConversationService 实例
-    task_application_service,   # TaskApplicationService 实例
-    chat_orchestrator,          # ChatOrchestrator 实例
+    convo_service,  # ConversationService 实例
+    task_application_service,  # TaskApplicationService 实例
+    chat_service,  # ChatOrchestrator 实例
 )
 ```
 
@@ -173,10 +173,10 @@ await task_application_service.update_task_status(
 ### 聊天编排
 
 ```python
-from src.conversation import chat_orchestrator
+from src.conversation import chat_service
 
 # 处理用户消息（完整对话流程）
-response = await chat_orchestrator.chat(
+response = await chat_service.chat(
     conversation_id="conv-123",
     user_message="帮我分析这段代码",
 )

@@ -289,7 +289,7 @@ class MemoryRepositoryImpl(MemoryRepository):
                 name=info.name,
                 entity_type=info.entity_type,
                 user_id=orm_memory.user_id,
-                description=None  # 当前 LLM 不返回 description
+                description=info.description  # 使用 LLM 返回的 description
             )
 
             # 2. 创建关联关系

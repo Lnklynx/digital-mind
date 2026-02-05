@@ -33,7 +33,7 @@ from src._shared.utils.logger import get_logger
 from src.conversation import (
     TaskStatus,
 )
-from src.conversation.application.chat_service import chat_orchestrator
+from src.conversation.application.chat_service import chat_service
 from src.conversation.application.conversation_service import convo_service
 from src.conversation.application.task_service import task_application_service
 from src.usage.application.usage_service import usage_service
@@ -136,7 +136,7 @@ async def chat_completion(
         req: ChatRequest,
 ) -> StandardResponse:
     """发送新消息，启动新的聊天任务"""
-    task_id = await chat_orchestrator.execute_chat_task(req)
+    task_id = await chat_service.execute_chat_task(req)
     return success_response(
         data=ChatTaskResponse(
             task_id=task_id,
@@ -171,7 +171,7 @@ async def resume_task(
 
     task_id = waiting_task.task_id
     # 后台执行恢复任务
-    asyncio.create_task(chat_orchestrator.resume_task(task_id, req.message))
+    asyncio.create_task(chat_service.resume_task(task_id, req.message))
     return success_response(
         data=ChatTaskResponse(
             task_id=task_id,

@@ -286,6 +286,42 @@ class TaskRepositoryImpl(TaskRepository):
 
             return task_model.extra.get("paused_state")
 
+    async def update_extra(
+        self,
+        task_id: str,
+        extra: dict,
+    ) -> bool:
+        """更新任务的 extra 字段
+
+        Args:
+            task_id: 任务ID
+            extra: 新的 extra 数据（完整替换）
+
+        Returns:
+            是否更新成功
+        """
+        async with async_session() as db:
+            result = await db.execute(
+                select(TaskModel).where(
+                    TaskModel.task_id == task_id,
+                    TaskModel.is_deleted == False,  # noqa: E712
+                )
+            )
+            task_model = result.scalar_one_or_none()
+
+            if not task_model:
+                logger.warning(f"任务不存在，无法更新 extra | task_id: {task_id}")
+                return False
+
+            task_model.extra = extra
+            task_model.updated_at = datetime.now()
+
+            db.add(task_model)
+            await db.commit()
+
+            logger.info(f"任务 extra 已更新 | task_id: {task_id}")
+            return True
+
     async def delete(self, task_id: str) -> bool:
         """删除任务（软删除）"""
         async with async_session() as db:

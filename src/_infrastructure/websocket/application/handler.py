@@ -10,7 +10,7 @@ from src._infrastructure.websocket.application.protocols import (
 )
 from src._infrastructure.websocket.infrastructure.ws_manager import ws_manager
 from src._shared.utils.logger import get_logger
-from src.conversation.application.chat_service import chat_orchestrator
+from src.conversation.application.chat_service import chat_service
 
 logger = get_logger(__name__)
 
@@ -34,7 +34,7 @@ class WebSocketHandler:
     def __init__(
             self):
         self._ws_manager = ws_manager
-        self._chat_service = chat_orchestrator
+        self._chat_service = chat_service
 
     # ========== 连接生命周期 ==========
 

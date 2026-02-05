@@ -5,7 +5,7 @@
 
 from .conversation_service import ConversationService, convo_service
 from .message_builder import MessageBuilder
-from .chat_service import ChatService, chat_orchestrator
+from .chat_service import ChatService, chat_service
 from .task_service import TaskApplicationService, task_application_service
 
 __all__ = [
@@ -15,5 +15,5 @@ __all__ = [
     "TaskApplicationService",
     "task_application_service",
     "ChatService",
-    "chat_orchestrator",
+    "chat_service",
 ]

@@ -389,6 +389,28 @@ class TaskApplicationService:
         """获取暂停的任务状态"""
         return await self._repository.get_paused_state(task_id)
 
+    async def update_task_extra(self, task_id: str, extra_data: dict) -> None:
+        """更新任务的 extra 字段
+
+        Args:
+            task_id: 任务ID
+            extra_data: 要更新的 extra 数据（会合并到现有 extra 中）
+
+        Raises:
+            ValueError: 任务不存在时抛出
+        """
+        task = await self._repository.find_by_id(task_id)
+        if not task:
+            raise ValueError(f"任务不存在: {task_id}")
+
+        # 合并 extra 数据
+        current_extra = task.extra.to_dict() if task.extra else {}
+        current_extra.update(extra_data)
+
+        # 更新任务
+        await self._repository.update_extra(task_id, current_extra)
+        logger.info(f"更新任务 extra | task_id: {task_id}, keys: {list(extra_data.keys())}")
+
     def cleanup_task(self, task_id: str) -> None:
         """清理任务资源"""
         event_bus.remove_queue(task_id)
