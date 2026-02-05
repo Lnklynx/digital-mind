@@ -298,6 +298,7 @@ class AgentExecutor:
 
         # 处理上下文耗尽的情况
         if compression_result.context_exhausted:
+            # ToDo 无法压缩的时候需要处理，触发全文摘要
             logger.warning(f"上下文已满，无法继续压缩 | conversation: {conversation_id}")
             # 这里不抛异常，让调用方处理
             # 可以通过 compression_result.context_exhausted 标志判断
