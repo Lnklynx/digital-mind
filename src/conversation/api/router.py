@@ -33,7 +33,7 @@ from src._shared.utils.logger import get_logger
 from src.conversation import (
     TaskStatus,
 )
-from src.conversation.application.chatorchestrator import chat_orchestrator
+from src.conversation.application.chat_service import chat_orchestrator
 from src.conversation.application.conversation_service import convo_service
 from src.conversation.application.task_service import task_application_service
 from src.usage.application.usage_service import usage_service

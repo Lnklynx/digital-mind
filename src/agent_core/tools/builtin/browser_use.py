@@ -98,6 +98,9 @@ import urllib.parse
 CDP_URL = "http://127.0.0.1:9222"
 _perf = {{"start": time.time()}}
 
+# 确保临时目录存在
+os.makedirs("/tmp/browser_screenshots", exist_ok=True)
+
 def _log_perf(stage):
     elapsed = time.time() - _perf["start"]
     print(f"[PERF] {{stage}}: {{elapsed:.2f}}s", file=sys.stderr)
@@ -491,8 +494,13 @@ Limitations:
             push_frame=push_frame,
         )
 
-    def _make_sandbox_path(self, prefix: str, ext: str = "png") -> str:
-        return f"/home/workspace/{prefix}_{uuid.uuid4().hex}.{ext}"
+    def _make_sandbox_path(self, prefix: str, ext: str = "jpg") -> str:
+        """生成沙箱中的临时文件路径
+
+        使用 /tmp 目录存储截图等临时文件，避免污染用户工作区。
+        系统会自动清理 /tmp 目录，无需手动删除。
+        """
+        return f"/tmp/browser_screenshots/{prefix}_{uuid.uuid4().hex}.{ext}"
 
     def _is_retryable_error(self, error: str) -> bool:
         if not error:
@@ -576,9 +584,14 @@ Limitations:
         try:
             screenshot_path = self._make_sandbox_path("browser_frame")
 
+            # 获取 JPEG 质量配置
+            from src._infrastructure.config import get_settings
+            settings = get_settings()
+            quality = settings.browser_frame_quality
+
             action_code = f'''
 screenshot_path = {js_literal(screenshot_path)}
-await page.screenshot(path=screenshot_path, full_page=False)
+await page.screenshot(path=screenshot_path, full_page=False, type="jpeg", quality={quality})
 result["data"] = {{
     "path": screenshot_path,
     "url": page.url,
@@ -611,13 +624,13 @@ result["data"] = {{
             from src.resource.application.resource_service import resource_service
 
             storage = get_storage()
-            storage_key = storage.generate_key(None, "browser_frame.png")
-            storage.put_object(storage_key, screenshot_bytes, "image/png")
+            storage_key = storage.generate_key(None, "browser_frame.jpg")
+            storage.put_object(storage_key, screenshot_bytes, "image/jpeg")
 
             resource = await resource_service.create_resource(
                 storage_key=storage_key,
-                filename="browser_frame.png",
-                content_type="image/png",
+                filename="browser_frame.jpg",
+                content_type="image/jpeg",
                 size=len(screenshot_bytes),
             )
 
@@ -762,13 +775,18 @@ result["data"] = {{"url": page.url, "title": await page.title()}}
         total_start = time.time()
         screenshot_path = self._make_sandbox_path("screenshot")
 
+        # 获取 JPEG 质量配置
+        from src._infrastructure.config import get_settings
+        settings = get_settings()
+        quality = settings.browser_frame_quality
+
         if selector:
             selector_literal = js_literal(selector)
             action_code = f'''
 selector = {selector_literal}
 element = await page.wait_for_selector(selector, timeout={timeout * 1000})
 if element:
-    await element.screenshot(path={js_literal(screenshot_path)})
+    await element.screenshot(path={js_literal(screenshot_path)}, type="jpeg", quality={quality})
     result["data"] = {{
         "path": {js_literal(screenshot_path)},
         "type": "element",
@@ -783,7 +801,7 @@ else:
         else:
             full_page_str = "True" if full_page else "False"
             action_code = f'''
-await page.screenshot(path={js_literal(screenshot_path)}, full_page={full_page_str})
+await page.screenshot(path={js_literal(screenshot_path)}, full_page={full_page_str}, type="jpeg", quality={quality})
 result["data"] = {{
     "path": {js_literal(screenshot_path)},
     "type": "page",
@@ -821,13 +839,13 @@ result["data"] = {{
             from src.resource.application.resource_service import resource_service
 
             storage = get_storage()
-            storage_key = storage.generate_key(None, "screenshot.png")
-            storage.put_object(storage_key, screenshot_bytes, "image/png")
+            storage_key = storage.generate_key(None, "screenshot.jpg")
+            storage.put_object(storage_key, screenshot_bytes, "image/jpeg")
 
             resource = await resource_service.create_resource(
                 storage_key=storage_key,
-                filename="screenshot.png",
-                content_type="image/png",
+                filename="screenshot.jpg",
+                content_type="image/jpeg",
                 size=len(screenshot_bytes),
             )
 

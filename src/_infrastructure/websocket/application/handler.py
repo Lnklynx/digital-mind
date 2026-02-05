@@ -10,7 +10,7 @@ from src._infrastructure.websocket.application.protocols import (
 )
 from src._infrastructure.websocket.infrastructure.ws_manager import ws_manager
 from src._shared.utils.logger import get_logger
-from src.conversation.application.chatorchestrator import chat_orchestrator
+from src.conversation.application.chat_service import chat_orchestrator
 
 logger = get_logger(__name__)
 

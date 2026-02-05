@@ -18,7 +18,7 @@ from src.conversation.domain import TaskStatus
 logger = get_logger(__name__)
 
 
-class ChatOrchestrator:
+class ChatService:
     """聊天编排器 - 完整的任务生命周期管理
 
     职责：
@@ -628,4 +628,4 @@ class ChatOrchestrator:
 
 
 # 全局单例
-chat_orchestrator = ChatOrchestrator()
+chat_orchestrator = ChatService()

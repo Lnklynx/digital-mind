@@ -12,7 +12,7 @@ from .domain import (
 # 仅导出核心 Application 实例（单例）
 from .application.conversation_service import convo_service
 from .application.task_service import task_application_service
-from .application.chatorchestrator import chat_orchestrator
+from .application.chat_service import chat_orchestrator
 
 __all__ = [
     "Task",
