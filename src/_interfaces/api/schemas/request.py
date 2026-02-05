@@ -63,7 +63,7 @@ class ResourceScope(BaseModel):
 class ChatRequest(BaseModel):
     """对话请求模型"""
     conversation_id: str = Field(..., description="会话的唯一标识")
-    message: str = Field(..., description="用户本次发送的消息")
+    user_input: str = Field(..., description="用户本次发送的消息")
     agent_id: str | None = Field(default=None, description="Agent 配置 ID")
     scope: ResourceScope = Field(default_factory=ResourceScope)
     resource_ids: list[str] = Field(default_factory=list, description="本次消息引用的资源 ID 列表")

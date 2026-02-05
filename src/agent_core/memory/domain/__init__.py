@@ -13,6 +13,7 @@ from .memory import Memory, InvalidOperationError
 
 # 值对象
 from .value_objects import Confidence, Importance, EntityLink
+from .entity_info import EntityInfo
 
 # 领域服务
 from .conflict_detection import (
@@ -48,6 +49,7 @@ __all__ = [
     "Confidence",
     "Importance",
     "EntityLink",
+    "EntityInfo",
     # 领域服务
     "ConflictDetectionService",
     "ConflictType",

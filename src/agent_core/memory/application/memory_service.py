@@ -14,6 +14,7 @@ from src._infrastructure.database import async_session
 from src._shared.utils.logger import get_logger
 from src.agent_core.memory.domain.memory import Memory as DomainMemory
 from src.agent_core.memory.domain.value_objects import EntityLink
+from src.agent_core.memory.domain.entity_info import EntityInfo
 from src.agent_core.memory.infrastructure import MemoryRepositoryImpl
 from src.agent_core.memory.infrastructure.extraction import MemoryExtractor
 from src.agent_core.memory.infrastructure.reflection import MemoryReflector
@@ -102,12 +103,12 @@ class MemoryApplicationService:
                     "source_type": "conversation",
                 }
 
-                # 转换实体
-                entities = [
-                    EntityLink(
-                        entity_id="",  # 将由仓储填充
+                # 转换实体信息
+                entity_infos = [
+                    EntityInfo(
+                        name=e.name,
                         entity_type=e.entity_type,
-                        entity_value=e.name,
+                        relation_type="context",  # 默认为 context
                     )
                     for e in item.entities
                 ]
@@ -119,7 +120,7 @@ class MemoryApplicationService:
                     memory_type=item.memory_type,
                     confidence=item.confidence,
                     importance=item.importance,
-                    entities=entities,
+                    entity_infos=entity_infos,  # 传递 EntityInfo
                     metadata=metadata
                 )
 

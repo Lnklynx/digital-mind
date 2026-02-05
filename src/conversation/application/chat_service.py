@@ -7,6 +7,7 @@ Orchestrator 是 Conversation 领域的一部分，负责编排 Agent 执行。
 import asyncio
 
 from src._interfaces.api.schemas.request import ChatRequest
+from src._shared.kernel.context_var import user_info
 from src._shared.utils.logger import get_logger
 from src.agent_core.context import (
     ResourceContextBuilder,
@@ -14,6 +15,9 @@ from src.agent_core.context import (
 )
 from src.conversation.application.message_builder import MessageBuilder
 from src.conversation.domain import TaskStatus
+# 1. 立即发送用户消息事件（UI渲染依赖）
+from src._infrastructure.event import EventType, TaskEvent, UserMessageData
+from src._infrastructure.event import event_bus
 
 logger = get_logger(__name__)
 
@@ -74,31 +78,12 @@ class ChatService:
         from src.conversation.application.task_service import task_application_service
         return task_application_service
 
-    async def execute_chat_task(
-            self,
-            request: "ChatRequest",
-            user_id: str = "1",
-    ) -> str:
-        """执行聊天任务 - 统一入口
-
-        这是唯一需要调用的方法，封装了所有复杂逻辑。
-
-        Args:
-            request: 聊天请求
-            user_id: 用户ID
-
-        Returns:
-            任务ID
-        """
-        logger.info(
-            f"[编排器] 开始处理聊天请求 | "
-            f"conversation_id: {request.conversation_id}, "
-            f"agent_id: {request.agent_id}"
-        )
-
+    async def execute_chat_task(self, request: "ChatRequest") -> str:
+        """执行聊天任务"""
+        # 用户ID
+        user_id = user_info.get().user_id
         # 1. 绑定资源到会话
-        if request.resource_ids:
-            await self._bind_resources(request.conversation_id, request.resource_ids)
+        await self._bind_resources(request.conversation_id, request.resource_ids)
 
         # 2. 创建任务
         task_id = await self._create_task(request)
@@ -198,13 +183,6 @@ class ChatService:
             # 9. 继续执行Agent
             result = await agent.execute(task)
 
-            logger.info(
-                f"[编排器] Agent恢复执行完成 | "
-                f"task_id: {task_id}, "
-                f"iteration_count: {result.iteration_count}, "
-                f"needs_user_input: {result.needs_user_input}"
-            )
-
             # 10. 更新任务状态
             if result.needs_user_input:
                 # 可能再次需要用户输入，保存新的pending_user_input
@@ -238,35 +216,23 @@ class ChatService:
                 logger.info(f"[编排器] 任务完成 | task_id: {task_id}")
 
         except Exception as e:
-            logger.error(
-                f"[编排器] 恢复任务失败 | task_id: {task_id}, error: {e}",
-                exc_info=True,
-            )
+            logger.error(f"[编排器] 恢复任务失败 | task_id: {task_id}, error: {e}", exc_info=True, )
             # 确保在异常情况下也清理沙箱
             await self._cleanup_sandbox_if_bound(conversation_id)
             await self._handle_task_error(task_id, e)
 
-    async def _bind_resources(
-            self,
-            conversation_id: str,
-            resource_ids: list[str],
-    ) -> None:
+    async def _bind_resources(self, conversation_id: str, resource_ids: list[str], ) -> None:
         """绑定资源到会话"""
         try:
-            await self._conversation_service.bind_resources(
-                conversation_id, resource_ids
-            )
+            if resource_ids:
+                await self._conversation_service.bind_resources(conversation_id, resource_ids)
             logger.info(
                 f"[编排器] 资源绑定成功 | "
                 f"conversation_id: {conversation_id}, "
                 f"resource_count: {len(resource_ids)}"
             )
         except Exception as e:
-            logger.error(
-                f"[编排器] 资源绑定失败 | error: {e}",
-                exc_info=True,
-            )
-            # 资源绑定失败不影响任务执行，继续
+            logger.error(f"[编排器] 资源绑定失败 | error: {e}", exc_info=True, )
 
     async def _create_task(self, request: "ChatRequest") -> str:
         """创建任务"""
@@ -287,43 +253,24 @@ class ChatService:
 
         return task_id
 
-    async def _execute_task_internal(
-            self,
-            task_id: str,
-            request: "ChatRequest",
-            user_id: str,
-    ) -> None:
+    async def _execute_task_internal(self, task_id: str, request: "ChatRequest", user_id: str, ) -> None:
         """内部执行任务 - 封装所有复杂逻辑"""
         try:
-            # 1. 立即发送用户消息事件（UI渲染依赖）
-            from src._infrastructure.event import EventType, TaskEvent, UserMessageData
-            from src._infrastructure.event import event_bus
-
             await event_bus.emit(
                 TaskEvent(
                     task_id=task_id,
                     conversation_id=request.conversation_id,
                     event_type=EventType.CONTENT_USER_MESSAGE,
-                    data=UserMessageData(content=request.message),
+                    data=UserMessageData(content=request.user_input),
                 )
             )
-
             # 2. 更新任务状态为运行中
             await self._update_task_status(task_id, TaskStatus.RUNNING)
 
             # 3. 创建Agent（提前创建以便使用context服务）
-            agent = await self._agent_factory.create(
-                agent_id=request.agent_id,
-                user_id=user_id,
-                conversation_id=request.conversation_id,
-            )
+            agent = await self._agent_factory.create(agent_id=request.agent_id, user_id=user_id, conversation_id=request.conversation_id, )
 
-            logger.info(
-                f"[编排器] Agent创建成功 | "
-                f"task_id: {task_id}, "
-                f"agent_id: {request.agent_id}"
-            )
-
+            logger.info(f"[编排器] Agent创建成功 | "  f"task_id: {task_id}, "  f"agent_id: {request.agent_id}")
             # 3. 获取会话历史消息
             messages = await self._get_conversation_history(request.conversation_id)
 
@@ -332,14 +279,12 @@ class ChatService:
             if request.scope:
                 scope_data = request.scope.model_dump(exclude_none=True)
 
+            # ToDo 6从构建资源上下文，到下面8用户消息持久化，都是在构建用户消息，合并成一个方法，构建用户消息
             # 6. 构建资源上下文 - 使用ResourceContextBuilder领域服务
-            resource_context = ""
+            user_input_with_resources = request.user_input
             if request.resource_ids and self._resource_service:
                 # 获取资源对象
-                resources = await self._resource_service.get_resources(
-                    request.resource_ids
-                )
-
+                resources = await self._resource_service.get_resources(request.resource_ids)
                 if resources:
                     # 使用领域服务构建资源上下文
                     resource_context_obj = await self._resource_context_builder.build(
@@ -353,23 +298,9 @@ class ChatService:
                     # 格式化为字符串
                     resource_context = resource_context_obj.format()
 
-                    # 记录统计信息
-                    logger.info(
-                        f"[编排器] 资源上下文构建完成 | "
-                        f"task_id: {task_id}, "
-                        f"total: {resource_context_obj.total_resources}, "
-                        f"inline: {resource_context_obj.inline_count}, "
-                        f"warm: {resource_context_obj.warm_count}, "
-                        f"errors: {resource_context_obj.error_count}"
+                    user_input_with_resources = (
+                        f"{request.user_input}\n\n## 📎 Attached Resources\n{resource_context}"
                     )
-
-            # 7. 构建并持久化用户消息
-            # 如果有资源上下文，将其添加到用户输入中
-            user_input_with_resources = request.message
-            if resource_context:
-                user_input_with_resources = (
-                    f"{request.message}\n\n## 📎 Attached Resources\n{resource_context}"
-                )
 
             user_message = MessageBuilder.build_user_message(
                 user_input=user_input_with_resources,
@@ -382,7 +313,7 @@ class ChatService:
             # 构建元数据（Task 4 - 部分实施）
             extra = {"task_id": task_id}
             if resource_context:  # 如果注入了资源
-                extra["user_input_only"] = request.message  # 保留原始用户输入
+                extra["user_input_only"] = request.user_input  # 保留原始用户输入
                 extra["has_resources"] = True  # 标记包含资源
 
             await self._conversation_service.add_chat_message(
@@ -396,7 +327,7 @@ class ChatService:
             task = self._prepare_agent_task(
                 task_id=task_id,
                 conversation_id=request.conversation_id,
-                user_input=request.message,
+                user_input=request.user_input,
                 messages=messages,
                 resource_ids=request.resource_ids,
                 scope_data=scope_data,
@@ -416,20 +347,11 @@ class ChatService:
             if result.needs_user_input:
                 # 保存pending_user_input信息并更新状态
                 if result.pending_input:
-                    state = {
-                        "context": None,
-                        "conversation_id": request.conversation_id,
-                    }
-                    pending_input = {
-                        "prompt": result.pending_input.prompt,
-                        "context": result.pending_input.context,
-                    }
-                    await self._task_service.pause_for_user_input(
-                        task_id, state, pending_input
-                    )
+                    state = {"context": None, "conversation_id": request.conversation_id, }
+                    pending_input = {"prompt": result.pending_input.prompt, "context": result.pending_input.context, }
+                    await self._task_service.pause_for_user_input(task_id, state, pending_input)
                 else:
                     await self._update_task_status(task_id, TaskStatus.WAITING_USER)
-
                 # 等待用户输入时也需要清理沙箱（工作区会被同步到 MinIO）
                 await self._cleanup_sandbox_if_bound(request.conversation_id)
 
@@ -441,17 +363,12 @@ class ChatService:
             else:
                 # 任务完成前，收集并交付沙箱中的文件
                 await self._deliver_sandbox_files(task_id, request.conversation_id)
-
                 # 清理沙箱容器
                 await self._cleanup_sandbox_if_bound(request.conversation_id)
-
                 await self._update_task_status(task_id, TaskStatus.COMPLETED)
                 logger.info(f"[编排器] 任务完成 | task_id: {task_id}")
-
-                # 11. 异步提取记忆（Task 5 - 不阻塞响应）
-                if self._memory_service:
-                    asyncio.create_task(self._extract_memories(request.conversation_id))
-
+                # 11. 异步提取记忆
+                asyncio.create_task(self._extract_memories(request.conversation_id))
         except Exception as e:
             logger.error(
                 f"[编排器] 任务执行失败 | task_id: {task_id}, error: {e}",

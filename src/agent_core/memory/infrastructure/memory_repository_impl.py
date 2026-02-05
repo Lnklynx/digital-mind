@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.agent_core.memory.domain.memory import Memory as DomainMemory
 from src.agent_core.memory.domain.repositories import MemoryRepository
 from src.agent_core.memory.domain.value_objects import Confidence, Importance, EntityLink
+from src.agent_core.memory.domain.entity_info import EntityInfo
 from src.agent_core.memory.infrastructure.persistence import (
     EntityRepo,
     MemoryEntityRepo,
@@ -42,14 +43,24 @@ class MemoryRepositoryImpl(MemoryRepository):
         # 保存记忆
         saved_orm = await self._memory_repo.create(orm_memory)
 
-        # 保存实体关联
-        if memory.entities:
-            await self._save_entities(saved_orm, memory.entities)
+        # 处理实体：从 metadata 中获取 entity_infos
+        entity_infos = memory.metadata.get("_entity_infos", [])
+        if entity_infos:
+            entity_links = await self._save_entities_from_infos(
+                saved_orm, entity_infos
+            )
+            # 更新领域对象的 entities
+            memory.entities = entity_links
 
         await self._db.commit()
 
         # 转换回领域模型
         memory.id = str(saved_orm.id)
+
+        # 清理临时数据
+        if "_entity_infos" in memory.metadata:
+            del memory.metadata["_entity_infos"]
+
         return memory
 
     async def save_batch(self, memories: list[DomainMemory]) -> list[DomainMemory]:
@@ -256,12 +267,55 @@ class MemoryRepositoryImpl(MemoryRepository):
             metadata=metadata,
         )
 
+    async def _save_entities_from_infos(
+            self,
+            orm_memory: ORMMemory,
+            entity_infos: list
+    ) -> list[EntityLink]:
+        """从实体信息创建实体和关联关系
+
+        Args:
+            orm_memory: ORM 记忆对象
+            entity_infos: 实体信息列表（EntityInfo 对象）
+
+        Returns:
+            EntityLink 列表（包含已分配的 entity_id）
+        """
+        entity_links = []
+
+        for info in entity_infos:
+            # 1. 查找或创建实体（获得 entity_id）
+            entity = await self._entity_repo.find_or_create(
+                name=info.name,
+                entity_type=info.entity_type,
+                user_id=orm_memory.user_id,
+                description=None  # 当前 LLM 不返回 description
+            )
+
+            # 2. 创建关联关系
+            await self._link_repo.create_link(
+                memory_id=orm_memory.memory_id,
+                entity_id=entity.entity_id,
+                relation_type=info.relation_type,
+            )
+
+            # 3. 创建 EntityLink（包含已分配的 entity_id）
+            entity_link = EntityLink(
+                entity_id=entity.entity_id,  # 已分配
+                entity_type=entity.entity_type,
+                entity_value=entity.name,
+                relation_type=info.relation_type
+            )
+            entity_links.append(entity_link)
+
+        return entity_links
+
     async def _save_entities(
             self,
             orm_memory: ORMMemory,
             entity_links: list[EntityLink]
     ):
-        """保存实体并建立关联"""
+        """保存实体并建立关联（旧方法，保留用于兼容）"""
         for link in entity_links:
             # 查找或创建实体
             entity = await self._entity_repo.find_or_create(

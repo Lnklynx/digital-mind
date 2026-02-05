@@ -11,6 +11,7 @@ from uuid import uuid4
 from typing import TYPE_CHECKING
 
 from .value_objects import Confidence, Importance, EntityLink
+from .entity_info import EntityInfo
 
 if TYPE_CHECKING:
     pass
@@ -72,7 +73,7 @@ class Memory:
             memory_type: str,
             confidence: float,
             importance: float,
-            entities: list[EntityLink] | None = None,
+            entity_infos: list[EntityInfo] | None = None,
             metadata: dict | None = None,
     ) -> "Memory":
         """工厂方法 - 创建新记忆
@@ -83,7 +84,7 @@ class Memory:
             memory_type: 记忆类型
             confidence: 置信度 (0.0 ~ 1.0)
             importance: 重要性 (0.0 ~ 1.0)
-            entities: 关联实体列表
+            entity_infos: 实体信息列表（用于创建实体）
             metadata: 元数据（如conversation_id, source_type等）
 
         Returns:
@@ -100,7 +101,7 @@ class Memory:
             memory_type=memory_type,
             confidence=Confidence(confidence),
             importance=Importance(importance),
-            entities=entities or [],
+            entities=[],  # 初始为空，由仓储层填充
             version=1,
             superseded_by=None,
             superseded_at=None,
@@ -110,6 +111,10 @@ class Memory:
             access_count=0,
             metadata=metadata or {},
         )
+
+        # 将 entity_infos 存储在 metadata 中，传递给仓储层
+        if entity_infos:
+            memory.metadata["_entity_infos"] = entity_infos
 
         # 发布领域事件
         from .events import MemoryRetained
