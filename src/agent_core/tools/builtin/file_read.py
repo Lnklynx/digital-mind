@@ -1,6 +1,7 @@
 """文件读取工具 - 从沙箱环境中读取文件"""
 
 import json
+from typing import Optional
 
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
@@ -49,12 +50,6 @@ Constraints:
         "required": ["path"]
     }
 
-    def __init__(
-            self,
-            conversation_id: str,
-    ):
-        self._conversation_id = conversation_id
-
     def _validate_path(self, path: str) -> tuple[bool, str]:
         """验证文件路径
 
@@ -83,10 +78,11 @@ Constraints:
             path: str,
             encoding: str = "utf-8",
             max_size: int = 1048576,
+            _conversation_id: Optional[str] = None,
             **kwargs
     ) -> ToolResult:
         """读取文件内容"""
-        logger.info(f"读取文件 | conversation={self._conversation_id}, path={path}")
+        logger.info(f"读取文件 | conversation={_conversation_id}, path={path}")
 
         try:
             # 验证路径
@@ -96,7 +92,7 @@ Constraints:
 
             # 1. 检查文件是否存在
             check_result = await sandbox_service.execute_in_session(
-                conversation_id=self._conversation_id,
+                conversation_id=_conversation_id,
                 command=f"test -f {normalized_path} && echo 'exists' || echo 'not_found'",
                 timeout=5,
                 allow_network=False,
@@ -107,7 +103,7 @@ Constraints:
 
             # 2. 检查文件大小
             size_result = await sandbox_service.execute_in_session(
-                conversation_id=self._conversation_id,
+                conversation_id=_conversation_id,
                 command=f"stat -c %s {normalized_path} 2>/dev/null || stat -f %z {normalized_path}",
                 timeout=5,
                 allow_network=False,
@@ -125,7 +121,7 @@ Constraints:
 
             # 3. 读取文件内容
             read_result = await sandbox_service.execute_in_session(
-                conversation_id=self._conversation_id,
+                conversation_id=_conversation_id,
                 command=f"cat {normalized_path}",
                 timeout=30,
                 allow_network=False,

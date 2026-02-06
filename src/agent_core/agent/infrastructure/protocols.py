@@ -3,6 +3,7 @@
 定义执行过程中需要的服务接口和回调接口。
 """
 from dataclasses import dataclass
+from enum import Enum
 from typing import Protocol, TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
@@ -12,6 +13,22 @@ if TYPE_CHECKING:
     from src._infrastructure.llm import LLMResponse, ModelClient
     from src.agent_core.tools.core.registry import ToolRegistry
     from src._infrastructure.event.domain import BrowserFrameData
+
+
+class CallbackEvent(str, Enum):
+    """执行回调事件枚举
+
+    定义所有可用的回调事件名称，避免魔法字符串。
+    枚举值对应 ExecutionCallbacks 协议中的方法名（去掉 'on_' 前缀）。
+    """
+    LLM_START = "llm_start"
+    LLM_END = "llm_end"
+    TOOL_START = "tool_start"
+    TOOL_END = "tool_end"
+    MESSAGE_PERSIST = "message_persist"
+    USAGE_RECORD = "usage_record"
+    CHECK_CANCELLATION = "check_cancellation"
+    USER_INPUT_REQUESTED = "user_input_requested"
 
 
 @dataclass
@@ -90,4 +107,15 @@ class ExecutionCallbacks(Protocol):
 
     async def on_check_cancellation(self, task_id: str) -> bool:
         """检查任务是否被取消"""
+        ...
+
+    async def on_user_input_requested(
+            self,
+            task_id: str,
+            conversation_id: str,
+            question: str,
+            tool_call_id: str,
+            timeout: int,
+    ) -> None:
+        """请求用户输入"""
         ...

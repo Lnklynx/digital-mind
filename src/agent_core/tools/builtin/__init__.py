@@ -15,6 +15,7 @@ from .file_read import ReadFileTool
 from .file_write import WriteFileTool
 from .image_analysis import ImageAnalysisTool
 from .image_generation import ImageGenerationTool
+from .resource_read import ReadResourceTool
 
 # ============================================================================
 # 交互类工具 (Interaction Tools)
@@ -56,6 +57,7 @@ EXECUTION_TOOLS = [
 FILE_TOOLS = [
     ReadFileTool,  # read_file - 读取文件
     WriteFileTool,  # write_file - 写入文件
+    ReadResourceTool,  # read_resource - 读取资源
 ]
 
 # ============================================================================
@@ -116,6 +118,7 @@ TOOL_NAME_MAP = {
     # 文件操作类
     "read_file": ReadFileTool,
     "write_file": WriteFileTool,
+    "read_resource": ReadResourceTool,
     # 知识库类
     "save_to_kb": SaveToKnowledgeBaseTool,
 
@@ -127,37 +130,12 @@ TOOL_NAME_MAP = {
     "generate_image": ImageGenerationTool,
 }
 
-
-def get_builtin_tool(
-        tool_name: str,
-        context_service=None,
-        conversation_id: str | None = None,
-):
-    """根据名称获取内置工具实例
-
-    Args:
-        tool_name: 工具名称（使用新的命名规范）
-        context_service: 上下文服务（注入到需要的工具）
-        conversation_id: 会话ID（沙箱工具必需）
-
-    Returns:
-        工具实例或None
-    """
+def get_builtin_tool(tool_name: str, ):
+    """根据名称获取内置工具实例"""
     tool_class = TOOL_NAME_MAP.get(tool_name)
     if not tool_class:
         return None
 
-    # 特殊处理需要context_service的工具
-    if tool_name == "retrieve_context" and context_service:
-        return tool_class(context_service)
-
-    # 特殊处理需要sandbox的工具
-    if tool_name in ["execute_code", "execute_shell", "automate_browser", "read_file", "write_file", "list_files", "delete_file"]:
-        if conversation_id:
-            return tool_class(conversation_id=conversation_id)
-        return None
-
-    # 其他工具不需要额外参数
     return tool_class()
 
 
@@ -176,6 +154,7 @@ __all__ = [
     "YouSearchTool",
     "ReadFileTool",
     "WriteFileTool",
+    "ReadResourceTool",
     "ImageAnalysisTool",
     "ImageGenerationTool",
     "BUILTIN_TOOLS",

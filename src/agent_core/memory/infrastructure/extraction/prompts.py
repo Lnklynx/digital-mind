@@ -188,33 +188,3 @@ MEMORY_EXTRACTION_PROMPT = """你是一个专业的记忆提取系统。你的�
 
 **开始提取**：
 """
-
-ENTITY_EXTRACTION_PROMPT = """从以下文本中提取关键实体。
-
-## 实体类型
-
-- **person**: 人物姓名
-- **project**: 项目名称
-- **technology**: 技术/工具/框架/编程语言
-- **concept**: 概念/方法论/设计模式
-- **organization**: 组织/公司/团队
-- **location**: 地点
-- **other**: 其他重要实体
-
-## 文本内容
-
-{text}
-
-## 输出格式
-
-输出 JSON 数组：
-
-```json
-[
-  {{"name": "FastAPI", "type": "technology", "description": "Python Web 框架"}},
-  {{"name": "digital-mind", "type": "project", "description": "智能数字人系统"}}
-]
-```
-
-如果没有实体，返回空数组 `[]`。
-"""

@@ -13,7 +13,6 @@ import asyncio
 from src._infrastructure.database import async_session
 from src._shared.utils.logger import get_logger
 from src.agent_core.memory.domain.memory import Memory as DomainMemory
-from src.agent_core.memory.domain.value_objects import EntityLink
 from src.agent_core.memory.domain.entity_info import EntityInfo
 from src.agent_core.memory.infrastructure import MemoryRepositoryImpl
 from src.agent_core.memory.infrastructure.extraction import MemoryExtractor
@@ -65,15 +64,13 @@ class MemoryApplicationService:
             "entity": 0.6
         }
 
-    async def retain(
-            self,
-            messages: list[dict],
-            user_id: str | None = None,
-            conversation_id: int | None = None,
-    ) -> list[DomainMemory]:
+    async def retain(self, messages: list[dict], user_id: str | None = None,
+                     conversation_id: int | None = None, ) -> list[DomainMemory]:
         """从对话中提取并保存记忆（Retain 操作）"""
         # 1. 提取记忆
         extracted = await self._extractor.extract(messages)
+        logger.info(f"[Retain] 已成功提取记忆:{extracted}")
+
         if not extracted:
             return []
 
@@ -144,13 +141,8 @@ class MemoryApplicationService:
         logger.info(f"[Retain] 提取并保存 {len(saved)} 条记忆")
         return saved
 
-    async def recall(
-            self,
-            query: str,
-            user_id: str | None = None,
-            top_k: int = 5,
-            use_fusion: bool = True,
-    ) -> list[MemoryItem]:
+    async def recall(self, query: str, user_id: str | None = None,
+                     top_k: int = 5, use_fusion: bool = True, ) -> list[MemoryItem]:
         """检索相关记忆（Recall 操作）"""
         if use_fusion:
             results = await self._recall_with_fusion(query, user_id, top_k)
@@ -173,19 +165,11 @@ class MemoryApplicationService:
             for r in results
         ]
 
-    async def _recall_with_fusion(
-            self,
-            query: str,
-            user_id: str | None,
-            top_k: int,
-    ) -> list[RetrievalResult]:
+    async def _recall_with_fusion(self, query: str, user_id: str | None, top_k: int, ) -> list[RetrievalResult]:
         """多路检索融合（并发执行）"""
 
         async def _vector_search():
-            retriever = VectorRetriever(
-                self._store,
-                RetrieverConfig(weight=self._retriever_weights.get("vector", 1.0))
-            )
+            retriever = VectorRetriever(self._store, RetrieverConfig(weight=self._retriever_weights.get("vector", 1.0)))
             return await retriever.search(
                 query=query,
                 user_id=user_id,
@@ -194,10 +178,7 @@ class MemoryApplicationService:
 
         async def _keyword_search():
             async with async_session() as db:
-                retriever = KeywordRetriever(
-                    db,
-                    RetrieverConfig(weight=self._retriever_weights.get("keyword", 0.8))
-                )
+                retriever = KeywordRetriever(db, RetrieverConfig(weight=self._retriever_weights.get("keyword", 0.8)))
                 return await retriever.search(
                     query=query,
                     user_id=user_id,
@@ -206,10 +187,7 @@ class MemoryApplicationService:
 
         async def _entity_search():
             async with async_session() as db:
-                retriever = EntityRetriever(
-                    db,
-                    RetrieverConfig(weight=self._retriever_weights.get("entity", 0.6))
-                )
+                retriever = EntityRetriever(db, RetrieverConfig(weight=self._retriever_weights.get("entity", 0.6)))
                 return await retriever.search(
                     query=query,
                     user_id=user_id,
@@ -240,12 +218,7 @@ class MemoryApplicationService:
         logger.info(f"[Recall] 融合检索返回 {len(fused)} 条结果")
         return fused
 
-    async def _recall_vector_only(
-            self,
-            query: str,
-            user_id: str | None,
-            top_k: int
-    ) -> list[RetrievalResult]:
+    async def _recall_vector_only(self, query: str, user_id: str | None, top_k: int) -> list[RetrievalResult]:
         """仅向量检索"""
         retriever = VectorRetriever(self._store)
         return await retriever.search(
@@ -333,6 +306,6 @@ def get_memory_service() -> MemoryApplicationService:
 
         _memory_service = MemoryApplicationService(
             embedding_store=adapter,
-            llm_model=settings.llm_model
+            llm_model=settings.memory_extract_model
         )
     return _memory_service

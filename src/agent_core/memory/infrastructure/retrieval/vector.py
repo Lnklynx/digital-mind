@@ -2,14 +2,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
 
 from src._shared.utils.logger import get_logger
 from .base import BaseRetriever, RetrieverConfig
+from ...domain.ports import EmbeddingStore
 from ...types import RetrievalResult, MemoryItem
-
-if TYPE_CHECKING:
-    from ..domain.ports import EmbeddingStore
 
 logger = get_logger(__name__)
 
@@ -19,11 +16,7 @@ MEMORY_NAMESPACE = "__memory__"
 class VectorRetriever(BaseRetriever):
     """基于向量相似度的检索器"""
 
-    def __init__(
-            self,
-            embedding_store: "EmbeddingStore",
-            config: RetrieverConfig | None = None
-    ):
+    def __init__(self, embedding_store: "EmbeddingStore", config: RetrieverConfig | None = None):
         super().__init__(config)
         self._store = embedding_store
 

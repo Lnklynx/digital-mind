@@ -14,6 +14,7 @@ from src._infrastructure.event import (
     ToolResultData,
     ToolStatusData,
     UsageMeta,
+    UserInputRequestData,
     event_bus,
 )
 from src._infrastructure.llm import LLMResponse
@@ -37,7 +38,7 @@ logger = get_logger(__name__)
 
 
 class Agent:
-    """Agent实体 - 重构版
+    """Agent实体
 
     职责:
     1. 提供公共接口
@@ -45,20 +46,23 @@ class Agent:
     3. 委托核心执行逻辑给AgentExecutor
 
     核心执行逻辑已提取到AgentExecutor领域服务。
+
+    记忆服务设计：
+    - 记忆是用户级别的数据，使用全局单例服务
+    - Agent 不再持有 memory_service 实例
+    - PromptBuilder 通过配置控制记忆使用策略
     """
 
     def __init__(
             self,
             config: AgentConfig,
             context_service: "ContextService",
-            memory_service: "MemoryService | None",
             tool_registry: "ToolRegistry",
             prompt_builder: "PromptBuilder",
             conversation_service: "ConversationService",
     ):
         self._config = config
         self._context = context_service
-        self._memory = memory_service
         self._tools = tool_registry
         self._prompt = prompt_builder
         self._conversation_service = conversation_service
@@ -81,14 +85,10 @@ class Agent:
         return self._context
 
     @property
-    def memory(self) -> "MemoryService | None":
-        return self._memory
-
-    @property
     def tools(self) -> "ToolRegistry":
         return self._tools
 
-    async def execute(self, task: AgentTask) -> AgentResult:
+    async def run(self, task: AgentTask) -> AgentResult:
         """执行任务 - 委托给AgentExecutor
 
         Args:
@@ -247,6 +247,30 @@ class Agent:
                 except Exception as e:
                     logger.error(f"检查取消状态失败 | error: {e}", exc_info=True)
                     return False
+
+            async def on_user_input_requested(
+                    self,
+                    task_id: str,
+                    conversation_id: str,
+                    question: str,
+                    tool_call_id: str,
+                    timeout: int,
+            ) -> None:
+                """请求用户输入"""
+                await agent._emit_event(
+                    task_id,
+                    TaskEvent(
+                        task_id=task_id,
+                        conversation_id=conversation_id,
+                        event_type=EventType.CONTENT_USER_INPUT_REQUESTED,
+                        data=UserInputRequestData(
+                            question=question,
+                            tool_call_id=tool_call_id,
+                            timeout=timeout,
+                        ),
+                    ),
+                )
+                logger.info(f"发送用户输入请求事件 | task_id: {task_id}, question: {question[:50]}...")
 
         return AgentCallbacks()
 

@@ -11,10 +11,9 @@ from src._infrastructure.database.base import SQLModelBase
 
 class ResourceType(str, Enum):
     IMAGE = "image"
-    DOCUMENT = "document"
     AUDIO = "audio"
     OTHER = "other"
-
+    DOCUMENT = "document"
 
 class StorageType(str, Enum):
     """存储类型"""

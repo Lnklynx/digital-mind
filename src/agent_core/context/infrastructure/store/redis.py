@@ -11,6 +11,30 @@ from .base import WarmStore
 
 logger = get_logger(__name__)
 
+# 全局单例
+_warm_store_instance: "RedisWarmStore | None" = None
+
+
+def get_warm_store() -> "RedisWarmStore":
+    """获取全局 WarmStore 单例
+
+    Returns:
+        RedisWarmStore 实例
+    """
+    global _warm_store_instance
+
+    if _warm_store_instance is None:
+        from src._infrastructure.config import get_settings
+        settings = get_settings()
+
+        _warm_store_instance = RedisWarmStore(
+            redis_url=settings.redis_url,
+            max_connections=settings.redis_max_connections,
+        )
+        logger.info("全局 RedisWarmStore 实例已创建")
+
+    return _warm_store_instance
+
 
 class RedisWarmStore(WarmStore):
     """Redis存储实现

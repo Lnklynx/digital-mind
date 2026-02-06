@@ -1,6 +1,7 @@
 """文件写入工具 - 向沙箱环境中写入文件"""
 
 import json
+from typing import Optional
 
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
@@ -52,12 +53,6 @@ Constraints:
         "required": ["path", "content"]
     }
 
-    def __init__(
-            self,
-            conversation_id: str,
-    ):
-        self._conversation_id = conversation_id
-
     def _validate_path(self, path: str) -> tuple[bool, str]:
         """验证文件路径
 
@@ -87,10 +82,11 @@ Constraints:
             content: str,
             encoding: str = "utf-8",
             mode: str = "write",
+            _conversation_id: Optional[str] = None,
             **kwargs
     ) -> ToolResult:
         """写入文件内容"""
-        logger.info(f"写入文件 | conversation={self._conversation_id}, path={path}, mode={mode}")
+        logger.info(f"写入文件 | conversation={_conversation_id}, path={path}, mode={mode}")
 
         try:
             # 验证路径
@@ -102,7 +98,7 @@ Constraints:
             parent_dir = normalized_path.rsplit('/', 1)[0]
             if parent_dir:
                 mkdir_result = await sandbox_service.execute_in_session(
-                    conversation_id=self._conversation_id,
+                    conversation_id=_conversation_id,
                     command=f"mkdir -p {parent_dir}",
                     timeout=5,
                     allow_network=False,
@@ -119,7 +115,7 @@ Constraints:
 FILE_CONTENT_EOF"""
 
             write_result = await sandbox_service.execute_in_session(
-                conversation_id=self._conversation_id,
+                conversation_id=_conversation_id,
                 command=write_command,
                 timeout=30,
                 allow_network=False,
@@ -130,7 +126,7 @@ FILE_CONTENT_EOF"""
 
             # 3. 验证写入
             verify_result = await sandbox_service.execute_in_session(
-                conversation_id=self._conversation_id,
+                conversation_id=_conversation_id,
                 command=f"test -f {normalized_path} && echo 'success' || echo 'failed'",
                 timeout=5,
                 allow_network=False,

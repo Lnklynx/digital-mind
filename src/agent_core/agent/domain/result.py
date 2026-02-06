@@ -9,16 +9,6 @@ from src._shared.domain import ChatMessage
 
 
 @dataclass
-class PendingUserInput:
-    """待处理的用户输入请求
-
-    当Agent需要用户输入时使用
-    """
-    prompt: str
-    context: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass
 class AgentResult:
     """Agent执行结果
 
@@ -33,7 +23,6 @@ class AgentResult:
 
     # 是否需要用户输入
     needs_user_input: bool = False
-    pending_input: PendingUserInput | None = None
 
     # 迭代次数
     iteration_count: int = 0

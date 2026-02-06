@@ -1,6 +1,7 @@
 """Shell 执行工具 - 在沙箱环境中执行 Shell 命令"""
 
 import json
+from typing import Optional
 
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
@@ -55,15 +56,13 @@ Constraints:
         "required": ["command"]
     }
 
-    def __init__(self, conversation_id: str, ):
-        self._conversation_id = conversation_id
-
     async def execute(
             self,
             command: str,
             timeout: int = 60,
             allow_network: bool = False,
             working_dir: str | None = None,
+            _conversation_id: Optional[str] = None,
             **kwargs
     ) -> ToolResult:
         """执行 Shell 命令"""
@@ -86,7 +85,7 @@ Constraints:
 
             sandbox_service = await SandboxCompositionRoot.get_service()
             result = await sandbox_service.execute_in_session(
-                conversation_id=self._conversation_id,
+                conversation_id=_conversation_id,
                 command=command,
                 timeout=timeout,
                 allow_network=allow_network,

@@ -1,7 +1,7 @@
 """知识库检索工具"""
 from src._shared.utils.logger import get_logger
 from src.knowledge.infrastructure.engine.retriever import base_retrieval_service
-from ..context import ToolExecutionContext, ToolResult
+from ..context import ToolResult
 from ..core.tool import Tool
 
 logger = get_logger(__name__)
@@ -47,12 +47,11 @@ Features:
             self,
             query: str = "",
             top_k: int = 5,
-            ctx: ToolExecutionContext | None = None,
             **kwargs
     ) -> ToolResult:
 
-        # 从 context 获取检索范围
-        search_scope = (ctx.search_scope if ctx else None) or {}
+        # 从 context 获取检索范围 ToDo 知识库检索处理
+        search_scope = {}
         mode = search_scope.get("mode", "auto")
 
         logger.info(f"[KnowledgeSearchTool] query='{query}' mode={mode} search_scope={search_scope}")

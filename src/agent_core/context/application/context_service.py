@@ -24,7 +24,6 @@ class ContextService:
             self,
             config: ContextConfig,
             compression_strategy: CompressionStrategy,
-            warm_store: "WarmStore | None" = None,
             tool_summarization_strategy: SummarizationStrategy | None = None,
     ):
         """初始化上下文服务
@@ -32,12 +31,10 @@ class ContextService:
         Args:
             config: 上下文配置
             compression_strategy: 压缩策略
-            warm_store: Warm存储（可选）
             tool_summarization_strategy: 工具结果摘要策略（可选）
         """
         self._config = config
         self._compression = compression_strategy
-        self._warm_store = warm_store
         self._tool_summarization = tool_summarization_strategy
 
         logger.info(
@@ -45,6 +42,12 @@ class ContextService:
             f"max_hot_tokens: {config.max_hot_tokens}, "
             f"compression_enabled: {config.compression_enabled}"
         )
+
+    @property
+    def _warm_store(self):
+        """获取全局 WarmStore 实例"""
+        from src.agent_core.context.infrastructure.store.redis import get_warm_store
+        return get_warm_store()
 
     async def compress_if_needed(
             self,

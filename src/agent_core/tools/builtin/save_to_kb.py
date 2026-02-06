@@ -15,7 +15,7 @@ from src.conversation import convo_service
 from src.knowledge.application.knowledge_service import create_kb_service, KnowledgeBaseService
 from src.knowledge.infrastructure.engine.pipeline import ingestion_pipeline
 from src.usage.application.usage_service import usage_service
-from ..context import ToolExecutionContext, ToolResult
+from ..context import ToolResult
 from ..core.tool import Tool
 
 logger = get_logger(__name__)
@@ -61,19 +61,15 @@ Note: This tool analyzes the entire conversation history and extracts valuable c
 
     async def execute(
             self,
+            _conversation_id: str,
             category_hint: Optional[str] = None,
             title_hint: Optional[str] = None,
-            ctx: ToolExecutionContext | None = None,
             **kwargs,
     ) -> ToolResult:
-        conversation_id = ctx.conversation_id if ctx else None
-        if not conversation_id:
-            return ToolResult(output="错误：无法获取当前对话的UID。")
-
-        logger.info(f"[SaveToKB] conversation_id: {conversation_id}")
+        logger.info(f"[SaveToKB] conversation_id: {_conversation_id}")
 
         try:
-            history = await self.conversation_service.load_history(conversation_id)
+            history = await self.conversation_service.load_history(_conversation_id)
             if not history:
                 return ToolResult(output="错误：对话历史为空。")
 
@@ -87,7 +83,7 @@ Note: This tool analyzes the entire conversation history and extracts valuable c
 
                 summary_result = await self._summarize_content(
                     conversation_text=conversation_text,
-                    conversation_id=conversation_id,
+                    conversation_id=_conversation_id,
                     category_hint=category_hint,
                     title_hint=title_hint,
                 )
@@ -97,7 +93,7 @@ Note: This tool analyzes the entire conversation history and extracts valuable c
                     kb_id=kb.kb_id,
                     kb_name=kb.name,
                     summary_result=summary_result,
-                    conversation_id=conversation_id,
+                    conversation_id=_conversation_id,
                 )
 
             return ToolResult(output=doc_result)

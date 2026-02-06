@@ -294,42 +294,6 @@ class TaskApplicationService:
         """获取任务信息"""
         return await self._repository.find_by_id(task_id)
 
-    async def pause_for_user_input(
-            self, task_id: str, state: dict, pending_input: dict
-    ) -> bool:
-        """暂停任务等待用户输入"""
-        # 1. 保存状态（不保存 messages，恢复时从数据库加载）
-        state_to_save = {
-            "context": state.get("context"),
-            "conversation_id": state.get("conversation_id"),
-            "pending_user_input": pending_input,
-        }
-        if not await self._repository.save_paused_state(task_id, state_to_save):
-            return False
-
-        # 2. 更新状态
-        if not await self._repository.update_status(task_id, TaskStatus.WAITING_USER):
-            return False
-
-        # 3. 发送用户输入请求事件
-        conversation_id = state.get("conversation_id")
-        if conversation_id:
-            await event_bus.emit(
-                TaskEvent(
-                    task_id=task_id,
-                    conversation_id=conversation_id,
-                    event_type=EventType.CONTENT_USER_INPUT_REQUESTED,
-                    data=UserInputRequestData(
-                        question=pending_input.get("prompt", ""),
-                        tool_call_id=pending_input.get("context", {}).get("tool_call_id", ""),
-                        timeout=pending_input.get("timeout", 3600),
-                    ),
-                )
-            )
-
-        logger.info(f"任务暂停等待用户输入 | task_id: {task_id}")
-        return True
-
     async def resume_task(self, task_id: str) -> bool:
         """恢复任务执行：验证状态转换 + 更新状态"""
         # 1. 获取当前任务

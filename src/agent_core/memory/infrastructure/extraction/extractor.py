@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from src._infrastructure.llm import LLMRequest
 from src._infrastructure.llm.application.client import model_client
+from src._shared.domain import ChatMessage
 from src._shared.utils.logger import get_logger
 from .prompts import MEMORY_EXTRACTION_PROMPT
 from ...types import MemoryType, EntityType
@@ -36,10 +38,7 @@ class MemoryExtractor:
     def __init__(self, llm_model: str | None = None):
         self._llm_model = llm_model
 
-    async def extract(
-            self,
-            messages: list[dict],
-    ) -> list[ExtractedMemory]:
+    async def extract(self, messages: list[dict], ) -> list[ExtractedMemory]:
         """从对话中提取记忆"""
         if not self._llm_model:
             logger.warning("LLM 未配置，跳过记忆提取")
@@ -64,9 +63,6 @@ class MemoryExtractor:
 
     async def _call_llm(self, conversation: str) -> list[dict]:
         """调用 LLM 提取记忆"""
-        from src._infrastructure.llm import LLMRequest
-        from src._shared.domain import ChatMessage
-
         prompt = MEMORY_EXTRACTION_PROMPT.format(conversation=conversation)
         request = LLMRequest(
             model=self._llm_model,
@@ -77,12 +73,6 @@ class MemoryExtractor:
         try:
             response = await model_client.chat(request)
             content = response.content.strip()
-
-            if "```json" in content:
-                content = content.split("```json")[1].split("```")[0]
-            elif "```" in content:
-                content = content.split("```")[1].split("```")[0]
-
             return json.loads(content)
         except Exception as e:
             logger.error(f"记忆提取 LLM 调用失败: {e}")

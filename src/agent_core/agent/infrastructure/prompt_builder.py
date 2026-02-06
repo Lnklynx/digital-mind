@@ -1,6 +1,7 @@
 """Prompt构建器 - 简化版
 
 移除了中间件系统，直接构建系统Prompt。
+记忆服务使用全局单例，Agent 通过配置控制记忆使用策略。
 """
 from datetime import datetime
 
@@ -14,26 +15,30 @@ class PromptBuilder:
 
     职责：
     1. 构建系统Prompt
-    2. 注入记忆（如果启用）
+    2. 注入记忆（如果启用，使用全局记忆服务）
     3. 注入迭代提醒（如果需要）
+
+    记忆服务设计：
+    - 记忆是用户级别的数据，使用全局单例服务
+    - Agent 通过 memory_config 配置如何使用记忆（top_k、权重等）
     """
 
     def __init__(
             self,
             system_prompt: str,
-            memory_service: "MemoryService | None" = None,
-            max_iterations: int = 10,
+            enable_memory: bool = True,
+            memory_config: "AgentMemoryConfig | None" = None,
     ):
         """初始化Prompt构建器
 
         Args:
             system_prompt: 基础系统提示词
-            memory_service: 记忆服务（可选）
-            max_iterations: 最大迭代次数
+            memory_config: 记忆配置（控制检索策略）
+            enable_memory: 是否启用记忆功能
         """
         self._system_prompt = system_prompt
-        self._memory_service = memory_service
-        self._max_iterations = max_iterations
+        self._memory_config = memory_config
+        self._enable_memory = enable_memory
 
     async def build_system_prompt(
             self,
@@ -65,18 +70,11 @@ class PromptBuilder:
             if task_context:
                 parts.append(f"\n{task_context}")
 
-        # 3. 注入记忆（如果启用）
-        if self._memory_service and user_id:
+        # 3. 注入记忆（如果启用，使用全局记忆服务）
+        if self._enable_memory and self._memory_config and user_id:
             memory_context = await self._inject_memory(current_query, user_id)
             if memory_context:
                 parts.append(f"\n## Relevant Memories\n{memory_context}")
-
-        # 4. 注入迭代提醒（如果接近上限）
-        if iteration >= self._max_iterations - 2:
-            iteration_reminder = self._inject_iteration_reminder(
-                iteration, self._max_iterations
-            )
-            parts.append(f"\n## Important\n{iteration_reminder}")
 
         return "\n".join(parts)
 
@@ -119,20 +117,24 @@ class PromptBuilder:
                     is_inline = ref.get("is_inline", False)
 
                     if is_inline:
-                        # 内联资源：直接包含内容
+                        # 小文档：直接展示内容
                         content = ref.get("content", "")
-                        parts.append(f"\n### {idx}. {filename}")
-                        parts.append(f"```\n{content}\n```")
+                        if content:
+                            parts.append(f"\n### {idx}. {filename}")
+                            parts.append(f"```\n{content}\n```")
+                        else:
+                            # 处理失败的资源
+                            error = ref.get("error", "内容为空")
+                            parts.append(f"\n### {idx}. {filename}")
+                            parts.append(f"**Error**: {error}")
                     else:
-                        # 引用资源：提供摘要和引用ID
-                        ref_id = ref.get("ref_id")
-                        summary = ref.get("summary", "")
-                        parts.append(f"\n### {idx}. {filename}")
-                        parts.append(f"**Summary**: {summary}")
-                        parts.append(f"**Reference ID**: `{ref_id}`")
+                        # 大文档：提示使用工具读取
+                        resource_id = ref.get("resource_id")
+                        size = ref.get("size", 0)
+                        parts.append(f"\n### {idx}. {filename} ({size:,} characters)")
                         parts.append(
-                            f"**Note**: Use `retrieve_context(action='get', ref_id='{ref_id}')` "
-                            "to access full content if needed"
+                            f"**Note**: Use `read_resource(resource_id='{resource_id}')` "
+                            "to access content"
                         )
 
             return "\n".join(parts)
@@ -164,6 +166,8 @@ class PromptBuilder:
     async def _inject_memory(self, query: str, user_id: str) -> str:
         """注入记忆上下文
 
+        使用全局记忆服务，根据 memory_config 配置检索策略。
+
         Args:
             query: 查询文本
             user_id: 用户ID
@@ -172,40 +176,36 @@ class PromptBuilder:
             记忆上下文文本
         """
         try:
-            memories = await self._memory_service.recall(
+            # 使用全局记忆服务
+            from src.agent_core.memory.application.memory_service import get_memory_service
+            memory_service = get_memory_service()
+
+            # 使用配置中的 top_k
+            top_k = self._memory_config.top_k if self._memory_config else 5
+
+            memories = await memory_service.recall(
                 query=query,
-                top_k=5,
+                user_id=user_id,
+                top_k=top_k,
             )
 
             if not memories:
                 return ""
 
+            # 使用配置中的置信度阈值过滤
+            confidence_threshold = (
+                self._memory_config.confidence_threshold
+                if self._memory_config else 0.5
+            )
+
             lines = []
             for mem in memories:
                 confidence = getattr(mem, "confidence", 0.0)
-                lines.append(f"- {mem.content} (confidence: {confidence:.2f})")
+                if confidence >= confidence_threshold:
+                    lines.append(f"- {mem.content} (confidence: {confidence:.2f})")
 
             return "\n".join(lines)
 
         except Exception as e:
             logger.error(f"记忆注入失败: {e}")
             return ""
-
-    def _inject_iteration_reminder(
-            self, iteration: int, max_iterations: int
-    ) -> str:
-        """注入迭代提醒
-
-        Args:
-            iteration: 当前迭代次数
-            max_iterations: 最大迭代次数
-
-        Returns:
-            迭代提醒文本
-        """
-        remaining = max_iterations - iteration
-        return (
-            f"You are on iteration {iteration}/{max_iterations}. "
-            f"You have {remaining} iterations remaining. "
-            f"Please try to complete the task soon."
-        )

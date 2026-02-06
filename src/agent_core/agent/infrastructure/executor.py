@@ -12,9 +12,10 @@ from src._shared.tracing import traceable
 from src._shared.utils.logger import get_logger
 from src._shared.utils.token_counter import count_message_tokens
 from src.agent_core.agent.domain.execution_state import ExecutionState
-from src.agent_core.agent.domain.result import AgentResult, PendingUserInput
+from src.agent_core.agent.domain.result import AgentResult
 from src.agent_core.agent.domain.task import AgentTask
-from src.agent_core.tools.context import ToolExecutionContext, PendingUserInput as ToolPendingUserInput
+from src.agent_core.agent.infrastructure.protocols import CallbackEvent
+from src.agent_core.tools.context import PendingUserInput as ToolPendingUserInput
 
 if TYPE_CHECKING:
     from src.agent_core.agent.config.schema import AgentConfig
@@ -44,6 +45,39 @@ class AgentExecutor:
         """
         self._config = config
         logger.info(f"AgentExecutor初始化完成 | agent_id: {config.agent_id}")
+
+    # ==================== 辅助方法：统一事件发送和持久化 ====================
+
+    async def _emit(self, callbacks: "ExecutionCallbacks | None", event: CallbackEvent, *args, **kwargs):
+        """统一的事件发送方法
+
+        Args:
+            callbacks: 回调接口
+            event: 回调事件枚举
+            *args, **kwargs: 事件参数
+        """
+        if callbacks:
+            method = getattr(callbacks, f"on_{event.value}", None)
+            if method:
+                await method(*args, **kwargs)
+
+    async def _persist_message(
+            self,
+            callbacks: "ExecutionCallbacks | None",
+            conversation_id: str,
+            message: ChatMessage,
+            reasoning_content: str | None = None,
+    ):
+        """统一的消息持久化方法
+
+        Args:
+            callbacks: 回调接口
+            conversation_id: 会话ID
+            message: 消息对象
+            reasoning_content: 思考内容（可选）
+        """
+        if callbacks:
+            await callbacks.on_message_persist(conversation_id, message, reasoning_content)
 
     @traceable(name="agent_execute", run_type="chain")
     async def execute(
@@ -75,7 +109,7 @@ class AgentExecutor:
                 break
 
             # 1. 调用LLM
-            response = await self._call_llm(
+            response = await self._think(
                 task_id=task.task_id,
                 conversation_id=task.conversation_id,
                 messages=list(state.messages),
@@ -88,21 +122,19 @@ class AgentExecutor:
             state = state.with_llm_response(response)
 
             # 3. 持久化assistant消息
-            if callbacks:
-                assistant_msg = state.messages[-1]  # 最后一条是assistant消息
-                reasoning_content = response.reasoning_content if response.reasoning_content else None
-                await callbacks.on_message_persist(task.conversation_id, assistant_msg, reasoning_content)
+            assistant_msg = state.messages[-1]  # 最后一条是assistant消息
+            reasoning_content = response.reasoning_content if response.reasoning_content else None
+            await self._persist_message(callbacks, task.conversation_id, assistant_msg, reasoning_content)
 
-            # 4. 发送事件
-            if callbacks:
-                await callbacks.on_llm_end(task.task_id, response)
+            # 4. 发送LLM结束事件
+            await self._emit(callbacks, CallbackEvent.LLM_END, task.task_id, response)
 
             # 5. 如果没有工具调用，结束执行
             if state.is_completed:
                 break
 
             # 6. 执行工具
-            tool_messages, pending = await self._execute_tools(
+            tool_messages, pending = await self._act(
                 task_id=task.task_id,
                 conversation_id=task.conversation_id,
                 tool_calls=response.tool_calls,
@@ -110,21 +142,10 @@ class AgentExecutor:
                 callbacks=callbacks,
             )
 
-            # 7. 转换pending格式
-            pending_input = None
-            if pending:
-                pending_input = PendingUserInput(
-                    prompt=pending.question,
-                    context={
-                        "tool_call_id": pending.tool_call_id,
-                        "tool_name": pending.tool_name,
-                    },
-                )
+            # 7. 更新状态（添加工具结果）
+            state = state.with_tool_results(tool_messages, pending)
 
-            # 8. 更新状态（添加工具结果）
-            state = state.with_tool_results(tool_messages, pending_input)
-
-            # 9. 如果需要用户输入，停止执行
+            # 8. 如果需要用户输入，停止执行
             if state.needs_user_input:
                 break
 
@@ -140,7 +161,6 @@ class AgentExecutor:
             conversation_id=task.conversation_id,
             messages=list(state.messages),
             needs_user_input=state.needs_user_input,
-            pending_input=state.pending_input,
             iteration_count=state.iteration,
             state=state.to_dict(),
         )
@@ -172,7 +192,7 @@ class AgentExecutor:
             return await callbacks.on_check_cancellation(task_id)
         return False
 
-    async def _call_llm(
+    async def _think(
             self,
             task_id: str,
             conversation_id: str,
@@ -194,9 +214,8 @@ class AgentExecutor:
         Returns:
             LLM响应
         """
-        # 发送状态事件
-        if callbacks:
-            await callbacks.on_llm_start(task_id)
+        # 发送LLM开始事件
+        await self._emit(callbacks, CallbackEvent.LLM_START, task_id)
 
         logger.info(
             f"LLM调用 | conversation: {conversation_id}, "
@@ -234,8 +253,10 @@ class AgentExecutor:
         response = await services.llm_client.chat(request)
 
         # 记录token消耗
-        if response.usage and callbacks:
-            await callbacks.on_usage_record(
+        if response.usage:
+            await self._emit(
+                callbacks,
+                CallbackEvent.USAGE_RECORD,
                 conversation_id=conversation_id,
                 model=self._config.llm_config.model,
                 usage=response.usage,
@@ -327,7 +348,7 @@ class AgentExecutor:
 
         return compression_result.compressed_messages
 
-    async def _execute_tools(
+    async def _act(
             self,
             task_id: str,
             conversation_id: str,
@@ -359,9 +380,9 @@ class AgentExecutor:
             tool_args = tc.arguments or {}
             tool_call_id = tc.id
             pending = None
-            # 发送工具执行状态
-            if callbacks:
-                await callbacks.on_tool_start(task_id, tool_name, tool_call_id, tool_args)
+
+            # 发送工具开始事件
+            await self._emit(callbacks, CallbackEvent.TOOL_START, task_id, tool_name, tool_call_id, tool_args)
 
             logger.info(f"执行工具: {tool_name} | call_id: {tool_call_id}")
             browser_frame = None
@@ -370,14 +391,13 @@ class AgentExecutor:
                 if not tool:
                     raise ValueError(f"工具不存在: {tool_name}")
 
-                # 构建工具执行上下文
-                ctx = ToolExecutionContext(
-                    task_id=task_id,
-                    conversation_id=conversation_id,
-                    tool_call_id=tool_call_id,
+                # 注入上下文参数：工具可以选择性地使用这些参数
+                result = await tool.execute(
+                    _tool_call_id=tool_call_id,
+                    _task_id=task_id,
+                    _conversation_id=conversation_id,
+                    **tool_args
                 )
-
-                result = await tool.execute(ctx=ctx, _tool_call_id=tool_call_id, **tool_args)
                 # 提取输出和元数据
                 output = result.output or ""
                 browser_frame = result.browser_frame
@@ -388,6 +408,18 @@ class AgentExecutor:
                         tool_name=tool_name,
                         timeout=result.pending_user_input.timeout,
                     )
+
+                    # 立即发送用户输入请求事件
+                    await self._emit(
+                        callbacks,
+                        CallbackEvent.USER_INPUT_REQUESTED,
+                        task_id=task_id,
+                        conversation_id=conversation_id,
+                        question=pending.question,
+                        tool_call_id=pending.tool_call_id,
+                        timeout=pending.timeout,
+                    )
+                    logger.info(f"已发送用户输入请求事件 | tool: {tool_name}, question: {pending.question[:50]}...")
 
                 # 工具结果压缩：使用工具特定配置
                 from src.agent_core.context.types import get_tool_compression_config
@@ -420,9 +452,8 @@ class AgentExecutor:
                 output = f"工具调用失败: {e}"
                 is_compressed = False
 
-            # 发送工具结果事件
-            if callbacks:
-                await callbacks.on_tool_end(task_id, tool_name, tool_call_id, tool_args, output, browser_frame)
+            # 发送工具结束事件
+            await self._emit(callbacks, CallbackEvent.TOOL_END, task_id, tool_name, tool_call_id, tool_args, output, browser_frame)
 
             # 构建tool消息，如果是压缩后的结果则标记为 TOOL_SUMMARY
             content_type = ContentType.TOOL_SUMMARY if is_compressed else ContentType.ORIGINAL
@@ -432,9 +463,8 @@ class AgentExecutor:
                 content_type=content_type
             )
 
-            # 持久化
-            if callbacks:
-                await callbacks.on_message_persist(conversation_id, tool_msg)
+            # 持久化tool消息
+            await self._persist_message(callbacks, conversation_id, tool_msg)
 
             return tool_msg, pending
 

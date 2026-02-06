@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     # LLM 配置
     llm_provider: str = "openai"
     llm_model: str = "qwen3-max"
+    memory_extract_model: str = "qwen3-max-2026-01-23"
     openai_api_key: str = ""
     anthropic_api_key: str = ""
     deepseek_api_key: str = ""
@@ -99,10 +100,6 @@ class Settings(BaseSettings):
 
     # 沙箱工作区目录（沙箱内路径）
     sandbox_workspace_base_dir: str = "/home/workspace"
-
-    # 浏览器可视化配置
-    browser_visualization_enabled: bool = True  # 是否启用浏览器可视化
-    browser_frame_quality: int = 85  # 截图 JPEG 质量 (1-100)
 
     # 搜索工具 API Keys
     serpapi_key: str = ""

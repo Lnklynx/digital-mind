@@ -1,7 +1,6 @@
-"""代码执行工具 - 在沙箱环境中执行 Python 代码"""
-
 import json
 import uuid
+from typing import Optional
 
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
@@ -47,15 +46,10 @@ Constraints:
         "required": ["code"]
     }
 
-    def __init__(
-            self,
-            conversation_id: str,
-    ):
-        self._conversation_id = conversation_id
-
-    async def execute(self, code: str, timeout: int = 60, **kwargs) -> ToolResult:
+    async def execute(self, code: str, timeout: int = 60,
+                      _conversation_id: Optional[str] = None, **kwargs) -> ToolResult:
         """执行 Python 代码"""
-        logger.info(f"执行 Python 代码 | conversation={self._conversation_id}")
+        logger.info(f"执行 Python 代码 | conversation={_conversation_id}")
 
         # 生成唯一的执行目录
         exec_id = str(uuid.uuid4())[:8]
@@ -67,7 +61,7 @@ Constraints:
 
             # 1. 创建执行目录
             mkdir_result = await sandbox_service.execute_in_session(
-                conversation_id=self._conversation_id,
+                conversation_id=_conversation_id,
                 command=f"mkdir -p {exec_dir}",
                 timeout=5,
                 allow_network=False,
@@ -83,7 +77,7 @@ Constraints:
 PYTHON_CODE_EOF"""
 
             write_result = await sandbox_service.execute_in_session(
-                conversation_id=self._conversation_id,
+                conversation_id=_conversation_id,
                 command=write_command,
                 timeout=5,
                 allow_network=False,
@@ -95,7 +89,7 @@ PYTHON_CODE_EOF"""
             # 3. 执行代码
             exec_command = f"cd {exec_dir} && python3 main.py"
             result = await sandbox_service.execute_in_session(
-                conversation_id=self._conversation_id,
+                conversation_id=_conversation_id,
                 command=exec_command,
                 timeout=timeout,
                 allow_network=False,

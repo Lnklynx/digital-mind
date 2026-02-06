@@ -4,7 +4,7 @@ ContextRetrieveTool - 外部上下文检索工具
 """
 from typing import TYPE_CHECKING
 from src.agent_core.tools.core.tool import Tool
-from src.agent_core.tools.context import ToolExecutionContext, ToolResult
+from src.agent_core.tools.context import ToolResult
 from src.agent_core.context.types import WarmContent
 
 if TYPE_CHECKING:
@@ -90,25 +90,20 @@ Usage examples:
         """
         self._context_service = context_service
 
-    async def execute(self, ctx: ToolExecutionContext | None = None, **kwargs) -> str | ToolResult:
-        if not ctx:
-            return ToolResult(output="错误: 缺少执行上下文")
-
+    async def execute(self, _conversation_id: str = None, **kwargs) -> str | ToolResult:
         action = kwargs.get("action")
         if not action:
             return ToolResult(output="错误: 缺少必需参数 'action'")
 
-        uid = ctx.conversation_id
         ref_id = kwargs.get("ref_id")
-
         try:
             if action == "list":
-                return await self._do_list(uid)
+                return await self._do_list(_conversation_id)
 
             if not ref_id:
                 return ToolResult(output=f"错误: {action} 操作必须提供 ref_id 参数")
 
-            wc = await self._context_service.resolve_ref(uid, ref_id)
+            wc = await self._context_service.resolve_ref(_conversation_id, ref_id)
             if wc is None:
                 return ToolResult(output=f"错误: 引用 ID [{ref_id}] 不存在或已过期")
 

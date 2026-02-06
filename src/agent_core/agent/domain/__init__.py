@@ -7,14 +7,13 @@
 """
 
 from .task import AgentTask
-from .result import AgentResult, PendingUserInput
+from .result import AgentResult
 from .execution_state import ExecutionState
 from .agent_config_repo import AgentConfigRepository
 
 __all__ = [
     "AgentTask",
     "AgentResult",
-    "PendingUserInput",
     "ExecutionState",
     "AgentConfigRepository",
 ]

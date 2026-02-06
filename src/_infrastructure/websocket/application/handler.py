@@ -182,23 +182,20 @@ class WebSocketHandler:
             return
 
         # 构建ChatRequest并执行
-        from src._interfaces.api.schemas.request import ChatRequest, ResourceScope
+        from src._interfaces.api.schemas.request import ChatRequest
 
         request_data: dict = {
             "conversation_id": conversation_id,
-            "message": message,
+            "user_input": message,
         }
         if payload.get("agent_id"):
             request_data["agent_id"] = "f4e9d569f8e945bd8e1725361301d1b5"  # ToDo Agent_ID先写死
         if payload.get("resource_ids"):
             request_data["resource_ids"] = payload["resource_ids"]
-        if payload.get("scope"):
-            request_data["scope"] = ResourceScope(**payload["scope"]) if isinstance(payload["scope"], dict) else payload["scope"]
-
         chat_request = ChatRequest(**request_data)
 
         try:
-            task_id = await self._chat_service.execute_chat_task(chat_request)
+            task_id = await self._chat_service.chat(chat_request)
             logger.info(f"聊天任务已创建 | conn_id: {connection_id}, task_id: {task_id}")
         except Exception as e:
             logger.error(f"创建聊天任务失败 | conn_id: {connection_id}, error: {e}")
@@ -222,6 +219,7 @@ class WebSocketHandler:
 
         conversation_id = payload.get("conversation_id")
         message = payload.get("message")
+        resource_ids = payload.get("resource_ids", [])  # 支持附带资源
 
         if not conversation_id or not message:
             await self._send_error(
@@ -255,7 +253,11 @@ class WebSocketHandler:
                 return
 
             task_id = waiting_task.task_id
-            await self._chat_service.resume_task(task_id, message)
+            await self._chat_service.resume_task(
+                task_id=task_id,
+                user_input=message,
+                resource_ids=resource_ids if resource_ids else None,
+            )
             logger.info(f"聊天任务已恢复 | conn_id: {connection_id}, task_id: {task_id}")
 
         except Exception as e:

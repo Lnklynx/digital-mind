@@ -149,8 +149,8 @@ class ImageAnalysisTool(Tool):
             资源的 base64 编码字符串，如果获取失败返回 None
         """
         try:
-            from src._infrastructure.storage import get_storage_service
-            storage = get_storage_service()
+            from src._infrastructure.storage import get_minio_storage
+            storage = get_minio_storage()
 
             # 获取文件字节数据
             file_data = storage.get_object(resource_id)

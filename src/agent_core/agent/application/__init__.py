@@ -1,9 +1,9 @@
 """Agent Core Application 层
 
-包含 Agent 实体和工厂。
+包含 Agent 实体和构建函数。
 """
 
 from .agent import Agent
-from .factory import AgentFactory
+from .factory import build, build_from_id
 
-__all__ = ["Agent", "AgentFactory"]
+__all__ = ["Agent", "build", "build_from_id"]

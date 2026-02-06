@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
 from ..core.tool import Tool
-from ..context import ToolResult, ToolExecutionContext
+from ..context import ToolResult
 
 logger = get_logger(__name__)
 
@@ -381,19 +381,7 @@ Limitations:
         "required": ["action"],
     }
 
-    def __init__(
-            self,
-            conversation_id: str,
-    ):
-        """初始化浏览器自动化工具
-
-        Args:
-            conversation_id: 会话ID
-        """
-        self.conversation_id = conversation_id
-        self._current_task_id: Optional[str] = None
-
-    async def _execute_cdp_script(self, action_code: str, timeout: int = 60) -> dict:
+    async def _execute_cdp_script(self, conversation_id: str, action_code: str, timeout: int = 60) -> dict:
         """在沙箱中执行 CDP 连接的 Playwright 脚本
 
         脚本内部会自动启动 Chrome（如果未运行）并通过 CDP 连接。
@@ -423,7 +411,7 @@ Limitations:
 
         sandbox_service = await SandboxCompositionRoot.get_service()
         result = await sandbox_service.execute_in_session(
-            conversation_id=self.conversation_id,
+            conversation_id=conversation_id,
             command=command,
             timeout=timeout,
             allow_network=True,
@@ -469,12 +457,11 @@ Limitations:
             full_page: bool = True,
             timeout: int = 10,
             push_frame: Optional[bool] = None,
-            ctx: Optional[ToolExecutionContext] = None,
+            _task_id: Optional[str] = None,
+            _conversation_id: Optional[str] = None,
             **kwargs,
     ) -> ToolResult:
         """执行浏览器自动化操作"""
-        self._current_task_id = ctx.task_id if ctx else None
-
         handler = getattr(self, f"_handle_{action}", None)
         if not handler:
             return ToolResult(output=f"未知操作: {action}")
@@ -539,12 +526,6 @@ Limitations:
             await asyncio.sleep(wait_time)
         return last_result, attempts
 
-    def _is_visualization_enabled(self) -> bool:
-        """检查是否启用浏览器可视化"""
-        from src._infrastructure.config import get_settings
-        settings = get_settings()
-        return settings.browser_visualization_enabled and self._current_task_id is not None
-
     def _build_frame_data(
             self,
             resource_id: str,
@@ -572,23 +553,17 @@ Limitations:
     # 1. 将截图逻辑嵌入到各 action 的 action_code 中，减少一次沙箱调用
     # 2. 当沙箱工作路径挂载 MinIO 时，可直接访问截图文件，省去 read_file_from_session 调用
     # 优化后：操作+截图(1次沙箱调用) + 直接访问MinIO = 1次沙箱交互
-    async def _capture_frame(self, url: str = "", title: str = ""):
+    async def _capture_frame(self, conversation_id: str, url: str = "", title: str = ""):
         """截图并返回浏览器帧数据（不发送事件，由 Agent 统一处理）
 
         Returns:
             BrowserFrameData 或 None（如果截图失败或未启用可视化）
         """
-        if not self._is_visualization_enabled():
-            return None
-
         try:
             screenshot_path = self._make_sandbox_path("browser_frame")
 
             # 获取 JPEG 质量配置
-            from src._infrastructure.config import get_settings
-            settings = get_settings()
-            quality = settings.browser_frame_quality
-
+            quality = 85
             action_code = f'''
 screenshot_path = {js_literal(screenshot_path)}
 await page.screenshot(path=screenshot_path, full_page=False, type="jpeg", quality={quality})
@@ -599,7 +574,7 @@ result["data"] = {{
     "viewport": page.viewport_size
 }}
 '''
-            exec_result = await self._execute_cdp_script(action_code, timeout=30)
+            exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout=30)
 
             if not exec_result["success"]:
                 logger.warning(f"浏览器帧截图失败: {exec_result['error']}")
@@ -615,7 +590,7 @@ result["data"] = {{
             # 读取截图文件
             sandbox_service = await SandboxCompositionRoot.get_service()
             screenshot_bytes = await sandbox_service.read_file_from_session(
-                conversation_id=self.conversation_id,
+                conversation_id=conversation_id,
                 path=screenshot_path,
             )
 
@@ -694,7 +669,7 @@ result["data"] = diagnosis
         return diagnosis
 
     async def _handle_navigate(
-            self, url: Optional[str] = None, timeout: int = 10, push_frame: Optional[bool] = None, **kwargs
+            self, conversation_id: str, url: Optional[str] = None, timeout: int = 10, push_frame: Optional[bool] = None, **kwargs
     ) -> ToolResult:
         """处理导航操作"""
         total_start = time.time()
@@ -748,6 +723,7 @@ result["data"] = {{"url": page.url, "title": await page.title()}}
             if should_push_frame:
                 frame_start = time.time()
                 browser_frame = await self._capture_frame(
+                    conversation_id=conversation_id,
                     url=data.get('url', url),
                     title=data.get('title', ''),
                 )
@@ -765,6 +741,7 @@ result["data"] = {{"url": page.url, "title": await page.title()}}
 
     async def _handle_screenshot(
             self,
+            conversation_id: str,
             selector: Optional[str] = None,
             full_page: bool = True,
             timeout: int = 10,
@@ -778,7 +755,7 @@ result["data"] = {{"url": page.url, "title": await page.title()}}
         # 获取 JPEG 质量配置
         from src._infrastructure.config import get_settings
         settings = get_settings()
-        quality = settings.browser_frame_quality
+        quality = 85
 
         if selector:
             selector_literal = js_literal(selector)
@@ -829,7 +806,7 @@ result["data"] = {{
             read_start = time.time()
             sandbox_service = await SandboxCompositionRoot.get_service()
             screenshot_bytes = await sandbox_service.read_file_from_session(
-                conversation_id=self.conversation_id,
+                conversation_id=conversation_id,
                 path=screenshot_path,
             )
             read_time = time.time() - read_start
@@ -880,6 +857,7 @@ result["data"] = {{
             return ToolResult(output=f"截图上传失败: {str(e)}")
 
     async def _handle_click(
+            conversation_id: str,
             self, selector: Optional[str] = None, timeout: int = 10, push_frame: Optional[bool] = None, **kwargs
     ) -> ToolResult:
         """处理点击操作"""
@@ -925,7 +903,7 @@ else:
             should_push_frame = push_frame if push_frame is not None else True
             browser_frame = None
             if should_push_frame:
-                browser_frame = await self._capture_frame()
+                browser_frame = await self._capture_frame(conversation_id=conversation_id)
             return ToolResult(output=f"点击成功: {selector} (尝试 {attempts} 次)", browser_frame=browser_frame)
         else:
             diagnosis = await self._diagnose_click_failure(selector)
@@ -935,6 +913,7 @@ else:
 
     async def _handle_type(
             self,
+            conversation_id: str,
             selector: Optional[str] = None,
             text: Optional[str] = None,
             timeout: int = 10,
@@ -990,13 +969,13 @@ else:
             should_push_frame = push_frame if push_frame is not None else True
             browser_frame = None
             if should_push_frame:
-                browser_frame = await self._capture_frame()
+                browser_frame = await self._capture_frame(conversation_id=conversation_id)
             return ToolResult(output=f"输入成功: 在 {selector} 中输入了文本 (尝试 {attempts} 次)", browser_frame=browser_frame)
         else:
             return ToolResult(output=f"输入失败: {exec_result['error']}")
 
     async def _handle_wait(
-            self, selector: Optional[str] = None, timeout: int = 10, push_frame: Optional[bool] = None, **kwargs
+            self, conversation_id: str, selector: Optional[str] = None, timeout: int = 10, push_frame: Optional[bool] = None, **kwargs
     ) -> ToolResult:
         """处理等待操作"""
         if not selector:
@@ -1014,7 +993,7 @@ result["data"] = {{"selector": selector, "found": element is not None}}
             should_push_frame = push_frame if push_frame is not None else False
             browser_frame = None
             if should_push_frame:
-                browser_frame = await self._capture_frame()
+                browser_frame = await self._capture_frame(conversation_id=conversation_id)
             return ToolResult(output=f"等待成功: 元素 {selector} 已出现", browser_frame=browser_frame)
         else:
             return ToolResult(output=f"等待失败: {exec_result['error']}")
@@ -1086,7 +1065,7 @@ else:
             return ToolResult(output=f"获取 HTML 失败: {exec_result['error']}")
 
     async def _handle_evaluate(
-            self, script: Optional[str] = None, timeout: int = 10, push_frame: Optional[bool] = None, **kwargs
+            self, conversation_id: str, script: Optional[str] = None, timeout: int = 10, push_frame: Optional[bool] = None, **kwargs
     ) -> ToolResult:
         """处理执行 JavaScript 操作"""
         if not script:
@@ -1110,13 +1089,14 @@ result["data"] = {{"result": js_result}}
             should_push_frame = push_frame if push_frame is not None else False
             browser_frame = None
             if should_push_frame:
-                browser_frame = await self._capture_frame()
+                browser_frame = await self._capture_frame(conversation_id=conversation_id)
             return ToolResult(output=result_str, browser_frame=browser_frame)
         else:
             return ToolResult(output=f"JavaScript 执行失败: {exec_result['error']}")
 
     async def _handle_fill_form(
             self,
+            conversation_id: str,
             fields: Optional[Dict[str, str]] = None,
             selector: Optional[str] = None,
             timeout: int = 10,
@@ -1194,12 +1174,13 @@ except Exception as e:
             should_push_frame = push_frame if push_frame is not None else True
             browser_frame = None
             if should_push_frame:
-                browser_frame = await self._capture_frame()
+                browser_frame = await self._capture_frame(conversation_id=conversation_id)
             return ToolResult(output=output, browser_frame=browser_frame)
         return ToolResult(output=f"表单填充失败: {exec_result['error']}")
 
     async def _handle_select_dropdown(
             self,
+            conversation_id: str,
             selector: Optional[str] = None,
             value: Optional[str] = None,
             label: Optional[str] = None,
@@ -1278,12 +1259,13 @@ except Exception as e:
             should_push_frame = push_frame if push_frame is not None else True
             browser_frame = None
             if should_push_frame:
-                browser_frame = await self._capture_frame()
+                browser_frame = await self._capture_frame(conversation_id=conversation_id)
             return ToolResult(output=f"选项选择成功 (尝试 {attempts} 次)", browser_frame=browser_frame)
         return ToolResult(output=f"选项选择失败: {exec_result['error']}")
 
     async def _handle_search_and_click(
             self,
+            conversation_id: str,
             query: Optional[str] = None,
             element_type: Optional[str] = None,
             timeout: int = 10,
@@ -1353,7 +1335,7 @@ except Exception as e:
             should_push_frame = push_frame if push_frame is not None else True
             browser_frame = None
             if should_push_frame:
-                browser_frame = await self._capture_frame()
+                browser_frame = await self._capture_frame(conversation_id=conversation_id)
             return ToolResult(output=f"已点击: {data.get('clicked')} (尝试 {attempts} 次)", browser_frame=browser_frame)
         return ToolResult(output=f"搜索点击失败: {exec_result['error']}")
 

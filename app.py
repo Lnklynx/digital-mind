@@ -17,7 +17,7 @@ from src._shared.kernel.responses import error_response
 from src._shared.tracing import init_tracing
 from src._shared.utils.logger import configure_sqlalchemy_logging, get_logger, parse_log_level, setup_logger
 from src.agent_core.tools.api import router as tools_router
-from src.conversation.api import chat_router, conversation_router
+from src.conversation.api import router as conversation_router
 from src.knowledge.api import document_router, knowledge_router, vector_store_router
 from src.resource.api import router as resource_router
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
@@ -93,7 +93,6 @@ def create_app() -> FastAPI:
 
     # 注册路由
     for router in [
-        chat_router,
         conversation_router,
         knowledge_router,
         document_router,
