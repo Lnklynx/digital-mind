@@ -59,6 +59,35 @@ async def lifespan(app: FastAPI):
     init_db()
     logger.info("数据库初始化完成")
 
+    # ========== 初始化全局单例服务 ==========
+
+    # 1. 初始化全局 ToolRegistry 并注册内置工具
+    from src.agent_core.tools.core.registry import (
+        init_tool_registry,
+        register_builtin_tools,
+    )
+    init_tool_registry()
+    register_builtin_tools()
+    logger.info("全局 ToolRegistry 初始化完成")
+
+    # 2. 初始化全局 ContextService
+    from src.agent_core.context.application.context_service import init_context_service
+    from src.agent_core.context.domain.compression import HistoryCompressionStrategy
+    from src.agent_core.context.domain.summarization import ToolResultSummarizationStrategy
+    from src.agent_core.context.infrastructure.llm_adapter import LLMAdapter
+
+    compression_strategy = HistoryCompressionStrategy(threshold=0.8)
+    llm_adapter = LLMAdapter(model="gpt-4o-mini")
+    tool_summarization_strategy = ToolResultSummarizationStrategy(llm_port=llm_adapter)
+
+    init_context_service(
+        compression_strategy=compression_strategy,
+        tool_summarization_strategy=tool_summarization_strategy,
+    )
+    logger.info("全局 ContextService 初始化完成")
+
+    # ========== 初始化事件订阅者 ==========
+
     # 初始化事件订阅者
     persistence_subscriber.start()
     logger.info("事件持久化订阅者已启动")

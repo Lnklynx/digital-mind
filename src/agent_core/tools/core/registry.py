@@ -1,6 +1,6 @@
-"""简化的工具注册表
+"""全局工具注册表
 
-移除了适配器层，简化为直接管理Tool实例。
+工具定义是全局的，agent 只需要 enabled_tools: list[str] 来选择使用哪些工具。
 """
 from src.agent_core.tools.core.tool import Tool
 from src._shared.utils.logger import get_logger
@@ -9,23 +9,17 @@ logger = get_logger(__name__)
 
 
 class ToolRegistry:
-    """工具注册表 - 简化版
+    """全局工具注册表
 
     职责：
     1. 注册工具
-    2. 获取工具
+    2. 获取工具（支持按名称过滤）
     3. 转换为LangGraph可用的格式
-    4. 注入ContextService到需要的工具
     """
 
-    def __init__(self, context_service: "ContextService | None" = None):
-        """初始化工具注册表
-
-        Args:
-            context_service: 上下文服务（注入到需要的工具）
-        """
+    def __init__(self):
+        """初始化工具注册表"""
         self._tools: dict[str, Tool] = {}
-        self._context_service = context_service
 
     def register(self, tool: Tool) -> None:
         """注册工具
@@ -74,6 +68,21 @@ class ToolRegistry:
         """
         return list(self._tools.values())
 
+    def get_tools(self, enabled_tools: list[str] | None = None) -> list[Tool]:
+        """获取工具列表（支持按名称过滤）
+
+        Args:
+            enabled_tools: 启用的工具名称列表，None 表示获取所有工具
+
+        Returns:
+            工具列表
+        """
+        if enabled_tools is None:
+            return list(self._tools.values())
+        return [
+            tool for name, tool in self._tools.items() if name in enabled_tools
+        ]
+
     def has_tool(self, name: str) -> bool:
         """检查工具是否存在
 
@@ -85,12 +94,16 @@ class ToolRegistry:
         """
         return name in self._tools
 
-    def get_tool_schemas(self) -> list[dict]:
-        """获取所有工具的 JSON Schema（用于 LLM 调用）
+    def get_tool_schemas(self, enabled_tools: list[str] | None = None) -> list[dict]:
+        """获取工具的 JSON Schema（用于 LLM 调用）
+
+        Args:
+            enabled_tools: 启用的工具名称列表，None 表示获取所有工具
 
         Returns:
             工具 schema 列表，格式符合 OpenAI function calling 规范
         """
+        tools = self.get_tools(enabled_tools)
         return [
             {
                 "type": "function",
@@ -100,17 +113,8 @@ class ToolRegistry:
                     "parameters": tool.parameters,
                 },
             }
-            for tool in self._tools.values()
+            for tool in tools
         ]
-
-    @property
-    def context_service(self) -> "ContextService | None":
-        """提供给工具访问上下文服务
-
-        Returns:
-            上下文服务实例
-        """
-        return self._context_service
 
     def __len__(self) -> int:
         """返回工具数量"""
@@ -119,3 +123,51 @@ class ToolRegistry:
     def __contains__(self, name: str) -> bool:
         """支持 'tool_name' in registry 语法"""
         return name in self._tools
+
+
+# 全局单例
+_tool_registry: ToolRegistry | None = None
+
+
+def get_tool_registry() -> ToolRegistry:
+    """获取全局工具注册表单例
+
+    Returns:
+        ToolRegistry 实例
+    """
+    global _tool_registry
+    if _tool_registry is None:
+        _tool_registry = ToolRegistry()
+    return _tool_registry
+
+
+def init_tool_registry() -> ToolRegistry:
+    """初始化全局工具注册表（用于应用启动）
+
+    Returns:
+        ToolRegistry 实例
+    """
+    global _tool_registry
+    _tool_registry = ToolRegistry()
+    return _tool_registry
+
+
+def register_builtin_tools(registry: ToolRegistry | None = None) -> None:
+    """注册所有内置工具到注册表
+
+    Args:
+        registry: 工具注册表，如果为 None 则使用全局单例
+    """
+    from src.agent_core.tools.builtin import TOOL_NAME_MAP, get_builtin_tool
+
+    registry = registry or get_tool_registry()
+
+    for tool_name in TOOL_NAME_MAP.keys():
+        try:
+            tool = get_builtin_tool(tool_name)
+            if tool:
+                registry.register(tool)
+        except Exception as e:
+            logger.error(f"注册内置工具失败: {tool_name} | error: {e}", exc_info=True)
+
+    logger.info(f"内置工具注册完成 | tool_count: {len(registry)}")

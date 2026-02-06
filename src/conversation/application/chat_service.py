@@ -1,14 +1,7 @@
-"""聊天编排器 - 完整的任务生命周期管理
-
-真正的编排器：封装所有复杂逻辑，对外提供简单接口。
-Orchestrator 是 Conversation 领域的一部分，负责编排 Agent 执行。
-"""
-
 import asyncio
 
 from src._interfaces.api.schemas.request import ChatRequest
 from src._shared.domain import ChatMessage
-from src._shared.kernel.context_var import user_info
 from src._shared.utils.logger import get_logger
 from src.conversation.domain import TaskStatus
 from src._infrastructure.event import EventType, TaskEvent, UserMessageData
@@ -27,11 +20,6 @@ class ChatService:
     def __init__(self):
         """初始化聊天编排器"""
         logger.info("Orchestrator初始化完成")
-
-    @staticmethod
-    async def _build_agent(agent_id: str):
-        from src.agent_core.agent.application.factory import build_from_id
-        return await build_from_id(agent_id)
 
     @property
     def _resource_service(self):
@@ -56,9 +44,6 @@ class ChatService:
     async def chat(self, request: "ChatRequest") -> str:
         """执行聊天任务"""
 
-        # 用户ID
-        user_id = user_info.get().user_id
-
         # 1. 绑定资源
         await self._bind_resources(request.conversation_id, request.resource_ids)
 
@@ -66,8 +51,13 @@ class ChatService:
         task_id = await self._task_service.create_task(request.conversation_id, extra={})
 
         # 3. 执行任务
-        asyncio.create_task(self._execute_task_internal(task_id, request, user_id))
-
+        asyncio.create_task(self._execute_agent_core(
+            task_id=task_id,
+            conversation_id=request.conversation_id,
+            agent_id=request.agent_id,
+            user_input=request.user_input,
+            resource_ids=request.resource_ids,
+        ))
         return task_id
 
     async def resume_task(
@@ -75,7 +65,6 @@ class ChatService:
             task_id: str,
             user_input: str,
             resource_ids: list[str] | None = None,
-            user_id: str = "1"
     ) -> None:
         """恢复等待用户输入的任务
 
@@ -83,7 +72,6 @@ class ChatService:
             task_id: 任务ID
             user_input: 用户输入
             resource_ids: 资源ID列表（可选，用户恢复时可能附带新资源）
-            user_id: 用户ID
         """
         # 1. 获取任务信息并验证
         task = await self._task_service.get_task(task_id)
@@ -156,51 +144,48 @@ class ChatService:
                 messages=messages,
             )
 
-            # 6. 创建并执行Agent
-            agent = await self._build_agent(agent_id)
+            # 6. 获取全局服务
+            from src.agent_core.agent.domain.services import AgentServices
+            services = AgentServices.from_globals()
+
+            # 7. 创建并执行 Agent
+            from src.agent_core.agent.application.factory import build_from_id
+            agent = await build_from_id(agent_id)
             logger.info(f"[编排器] Agent创建成功 | agent_id: {agent_id}")
 
-            result = await agent.run(agent_task)
+            result = await agent.run(agent_task, services)
 
-            # 7. 处理执行结果
+            # 8. 处理执行结果
             await self._handle_agent_result(task_id, conversation_id, result)
 
-            # 8. 如果任务完成，异步提取记忆
+            # 9. 如果任务完成，异步提取记忆
             if not result.needs_user_input:
                 asyncio.create_task(self._extract_memories(conversation_id))
 
         except Exception as e:
-            logger.error(f"[编排器] 任务执行失败 | task_id: {task_id}, error: {e}", exc_info=True)
+            logger.error(
+                f"[编排器] 任务执行失败 | task_id: {task_id}, error: {e}",
+                exc_info=True,
+            )
             await self._cleanup_sandbox_if_bound(conversation_id)
             await self._handle_task_error(task_id, e)
 
-    async def _bind_resources(self, conversation_id: str, resource_ids: list[str], ) -> None:
+    async def _bind_resources(
+            self, conversation_id: str, resource_ids: list[str]
+    ) -> None:
         """绑定资源到会话"""
         try:
             if resource_ids:
-                await self._conversation_service.bind_resources(conversation_id, resource_ids)
+                await self._conversation_service.bind_resources(
+                    conversation_id, resource_ids
+                )
             logger.info(
                 f"[编排器] 资源绑定成功 | "
                 f"conversation_id: {conversation_id}, "
                 f"resource_count: {len(resource_ids)}"
             )
         except Exception as e:
-            logger.error(f"[编排器] 资源绑定失败 | error: {e}", exc_info=True, )
-
-    async def _execute_task_internal(
-            self,
-            task_id: str,
-            request: "ChatRequest",
-            user_id: str,
-    ) -> None:
-        """内部执行任务 - 新建任务执行"""
-        await self._execute_agent_core(
-            task_id=task_id,
-            conversation_id=request.conversation_id,
-            agent_id=request.agent_id,
-            user_input=request.user_input,
-            resource_ids=request.resource_ids,
-        )
+            logger.error(f"[编排器] 资源绑定失败 | error: {e}", exc_info=True)
 
     async def _prepare_resource_refs(
             self,
@@ -303,7 +288,9 @@ class ChatService:
                     }
 
             except Exception as e:
-                logger.warning(f"文档处理失败 | filename: {resource.filename}, error: {e}")
+                logger.warning(
+                    f"文档处理失败 | filename: {resource.filename}, error: {e}"
+                )
                 return {
                     "resource_id": resource.file_id,
                     "filename": resource.filename,
@@ -519,7 +506,7 @@ class ChatService:
         try:
             history = await self._conversation_service.load_history(conversation_id)
             messages = [{"role": m.role, "content": m.content} for m in history]
-            await self._memory_service.retain(messages)
+            await self._memory_service.retain(messages, conversation_id)
             logger.info(f"记忆提取成功 | conversation_id: {conversation_id}")
         except Exception as e:
             logger.warning(f"记忆提取失败: {e}")
@@ -533,16 +520,25 @@ class ChatService:
             conversation_id: 会话ID
         """
         try:
-            from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
+            from src.sandbox.infrastructure.composition_root import (
+                SandboxCompositionRoot,
+            )
+
             sandbox_service = await SandboxCompositionRoot.get_service()
-            if sandbox_service is not None and sandbox_service.has_bound_container(conversation_id):
+            if sandbox_service is not None and sandbox_service.has_bound_container(
+                    conversation_id
+            ):
                 await sandbox_service.unbind_container_from_session(conversation_id)
-                logger.debug(f"[编排器] 沙箱容器已清理 | conversation_id: {conversation_id}")
+                logger.debug(
+                    f"[编排器] 沙箱容器已清理 | conversation_id: {conversation_id}"
+                )
         except Exception as e:
             # 沙箱清理失败不影响任务结果
             logger.warning(f"[编排器] 沙箱容器清理失败: {e}")
 
-    async def _deliver_sandbox_files(self, task_id: str, conversation_id: str) -> None:
+    async def _deliver_sandbox_files(
+            self, task_id: str, conversation_id: str
+    ) -> None:
         """交付沙箱中生成的文件
 
         在任务完成时调用，收集沙箱工作区中的文件并发送交付事件。
@@ -551,17 +547,26 @@ class ChatService:
             task_id: 任务ID
             conversation_id: 会话ID
         """
-        logger.info(f"[编排器] 开始文件交付 | task_id: {task_id}, conversation_id: {conversation_id}")
+        logger.info(
+            f"[编排器] 开始文件交付 | "
+            f"task_id: {task_id}, conversation_id: {conversation_id}"
+        )
 
         try:
-            from src.sandbox.application.file_delivery_service import get_file_delivery_service
+            from src.sandbox.application.file_delivery_service import (
+                get_file_delivery_service,
+            )
 
             delivery_service = await get_file_delivery_service()
             if delivery_service is None:
-                logger.info(f"[编排器] 文件交付服务不可用，跳过文件交付 | task_id: {task_id}")
+                logger.info(
+                    f"[编排器] 文件交付服务不可用，跳过文件交付 | task_id: {task_id}"
+                )
                 return
 
-            logger.info(f"[编排器] 文件交付服务已获取，开始收集文件 | task_id: {task_id}")
+            logger.info(
+                f"[编排器] 文件交付服务已获取，开始收集文件 | task_id: {task_id}"
+            )
 
             files = await delivery_service.collect_and_deliver_files(
                 task_id=task_id,
@@ -569,7 +574,10 @@ class ChatService:
             )
 
             if files:
-                logger.info(f"[编排器] 文件交付完成 | task_id: {task_id}, file_count: {len(files)}")
+                logger.info(
+                    f"[编排器] 文件交付完成 | "
+                    f"task_id: {task_id}, file_count: {len(files)}"
+                )
             else:
                 logger.info(f"[编排器] 没有文件需要交付 | task_id: {task_id}")
 

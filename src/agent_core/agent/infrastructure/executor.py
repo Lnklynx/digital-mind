@@ -232,12 +232,15 @@ class AgentExecutor:
 
         # 构建系统prompt（传递 task_id，PromptBuilder 会从任务中读取资源引用）
         current_query = messages[-1].content if messages else ""
-        system_prompt = await services.prompt_builder.build_system_prompt(
+        system_prompt = await services.prompt_builder.build_system_prompt_async(
+            base_prompt=self._config.system_prompt,
             current_query=current_query,
             iteration=iteration,
             user_id=None,
             task_id=task_id,
             conversation_id=conversation_id,
+            enable_memory=self._config.features.enable_memory,
+            memory_config=self._config.memory if self._config.features.enable_memory else None,
         )
 
         # 准备请求
