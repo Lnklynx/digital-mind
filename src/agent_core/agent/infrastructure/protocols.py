@@ -8,7 +8,10 @@ from typing import Protocol, TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from src._shared.domain import ChatMessage
-    from src.agent_core.agent.infrastructure.prompt_builder import PromptBuilder
+    from src.agent_core.agent.infrastructure.prompt_builder import (
+        PromptBuilder,
+        TaskPromptCache,
+    )
     from src.agent_core.context.application.context_service import ContextService
     from src._infrastructure.llm import LLMResponse, ModelClient
     from src.agent_core.tools.core.registry import ToolRegistry
@@ -41,6 +44,7 @@ class ExecutionServices:
     tool_registry: "ToolRegistry"
     prompt_builder: "PromptBuilder"
     context_service: "ContextService"
+    prompt_cache: "TaskPromptCache | None" = None  # 任务级别的 Prompt 缓存
 
 
 class ExecutionCallbacks(Protocol):
@@ -84,13 +88,15 @@ class ExecutionCallbacks(Protocol):
             conversation_id: str,
             message: "ChatMessage",
             reasoning_content: str | None = None,
+            task_id: str | None = None,
     ) -> None:
         """消息持久化
-        
+
         Args:
             conversation_id: 会话ID
             message: 要持久化的消息
             reasoning_content: 深度思考模式的思考过程内容（可选）
+            task_id: 关联的任务ID（可选）
         """
         ...
 

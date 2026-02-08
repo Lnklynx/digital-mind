@@ -124,32 +124,62 @@ class QwenConverter:
         return result
 
     def _format_content(self, msg: ChatMessage) -> str | list[dict[str, Any]]:
-        """格式化消息内容，支持缓存标记
+        """格式化消息内容，支持多内容块缓存
 
-        如果消息带有 cache_control 属性，则使用结构化 content 格式
-        否则返回简单字符串
+        支持三种格式：
+        1. 字符串 content + 消息级 cache_control
+        2. 字符串 content（无缓存）
+        3. 内容块列表（每个块可以有自己的 cache_control）
 
         Args:
             msg: ChatMessage 对象
 
         Returns:
-            如果有缓存控制，返回 list[dict]，否则返回 str
+            如果有缓存控制或多内容块，返回 list[dict]，否则返回 str
         """
         from src._shared.utils.logger import get_logger
+        from src._shared.domain import TextContent, ImageContent
         logger = get_logger(__name__)
 
-        logger.info(f"[QwenConverter] _format_content | role={msg.role}, has_cache_control={bool(msg.cache_control)}, cache_control={msg.cache_control}")
-
-        if not msg.cache_control:
+        # 情况1：content 是字符串
+        if isinstance(msg.content, str):
+            # 如果消息级别有 cache_control，包装成单个内容块
+            if msg.cache_control:
+                logger.info(f"[QwenConverter] 消息级缓存 | role={msg.role}, cache_control={msg.cache_control}")
+                return [{
+                    "type": "text",
+                    "text": msg.content,
+                    "cache_control": msg.cache_control
+                }]
+            # 否则返回简单字符串
             return msg.content
 
-        # 返回结构化 content 格式，支持 cache_control
-        result = [
-            {
-                "type": "text",
-                "text": msg.content,
-                "cache_control": msg.cache_control
-            }
-        ]
-        logger.info(f"[QwenConverter] 添加缓存标记 | role={msg.role}, cache_control={msg.cache_control}, result={result}")
+        # 情况2：content 是内容块列表
+        result = []
+        has_cache = False
+        for block in msg.content:
+            if isinstance(block, TextContent):
+                item = {
+                    "type": "text",
+                    "text": block.text
+                }
+                # 如果内容块有 cache_control，添加到输出
+                if block.cache_control:
+                    item["cache_control"] = block.cache_control
+                    has_cache = True
+                result.append(item)
+            elif isinstance(block, ImageContent):
+                # 处理图像内容块（保持原有逻辑）
+                image_item = {"type": "image"}
+                if block.image_url:
+                    image_item["image_url"] = {"url": block.image_url}
+                elif block.image_base64:
+                    image_item["image_url"] = {
+                        "url": f"data:{block.media_type};base64,{block.image_base64}"
+                    }
+                result.append(image_item)
+
+        if has_cache:
+            logger.info(f"[QwenConverter] 多内容块缓存 | role={msg.role}, blocks={len(result)}")
+
         return result

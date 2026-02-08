@@ -8,6 +8,7 @@ MEMORY_EXTRACTION_PROMPT = """你是一个专业的记忆提取系统。你的�
 2. **准确性**：只提取明确表达的信息，避免过度推断
 3. **相关性**：只提取对未来对话有价值的信息
 4. **结构化**：提取相关实体，建立知识图谱
+5. **去重性**：避免与已有记忆重复，识别更新关系
 
 # 记忆类型分类
 
@@ -77,6 +78,12 @@ MEMORY_EXTRACTION_PROMPT = """你是一个专业的记忆提取系统。你的�
 - 避免冗余信息
 - 使用中文描述
 
+# 用户已有的记忆
+
+以下是用户已有的记忆，提取时需要避免重复：
+
+{existing_memories}
+
 # 提取质量标准
 
 ## 必须满足
@@ -92,6 +99,19 @@ MEMORY_EXTRACTION_PROMPT = """你是一个专业的记忆提取系统。你的�
 ❌ 无价值的闲聊（"今天天气不错"）
 ❌ 重复已有的信息
 ❌ 过度推断（缺乏依据的猜测）
+
+# 去重与更新判断
+
+对于每条提取的记忆，你需要判断其与已有记忆的关系：
+
+1. **add（新增）**：全新的信息，与已有记忆无关
+2. **update（更新）**：是已有记忆的更新或补充，需指定 target_id
+3. **skip（跳过）**：与已有记忆语义重复，无需再次提取
+
+**判断标准**：
+- 如果新信息与某条已有记忆描述同一事物但有新细节 → update
+- 如果新信息与某条已有记忆语义完全相同 → skip
+- 如果新信息是全新的主题或事实 → add
 
 # 置信度与重要性评分
 
@@ -118,6 +138,7 @@ MEMORY_EXTRACTION_PROMPT = """你是一个专业的记忆提取系统。你的�
 ```json
 [
   {{
+    "action": "add",
     "type": "world",
     "content": "用户的项目名是 digital-mind，是一个基于 FastAPI 和 LangChain 的智能数字人系统",
     "confidence": 0.95,
@@ -141,6 +162,8 @@ MEMORY_EXTRACTION_PROMPT = """你是一个专业的记忆提取系统。你的�
     ]
   }},
   {{
+    "action": "update",
+    "target_id": "mem_abc123",
     "type": "experience",
     "content": "帮助用户重构了记忆系统的实体管理模块，引入 EntityInfo 作为 DTO 分离关注点，解决了 EntityLink 验证失败的问题",
     "confidence": 1.0,
@@ -164,27 +187,23 @@ MEMORY_EXTRACTION_PROMPT = """你是一个专业的记忆提取系统。你的�
     ]
   }},
   {{
-    "type": "opinion",
-    "content": "用户偏好模块化和职责分离的代码结构，重视架构清晰度和可维护性",
-    "confidence": 0.7,
-    "importance": 0.6,
-    "entities": [
-      {{
-        "name": "模块化",
-        "type": "concept",
-        "description": "代码组织方式"
-      }}
-    ]
+    "action": "skip",
+    "target_id": "mem_xyz789",
+    "reason": "与已有记忆语义重复"
   }}
 ]
 ```
 
 **输出要求**：
 1. 必须是有效的 JSON 数组
-2. 每个实体必须包含 name、type、description 三个字段
-3. description 不能为空，必须提供简洁的描述
-4. 如果没有值得记住的信息，返回空数组 `[]`
-5. 不要添加任何 JSON 之外的文本或解释
+2. 每条记忆必须包含 action 字段（add/update/skip）
+3. action 为 update 时必须包含 target_id（已有记忆的 ID）
+4. action 为 skip 时必须包含 target_id 和 reason
+5. action 为 add 或 update 时必须包含完整的记忆信息
+6. 每个实体必须包含 name、type、description 三个字段
+7. description 不能为空，必须提供简洁的描述
+8. 如果没有值得记住的信息，返回空数组 `[]`
+9. 不要添加任何 JSON 之外的文本或解释
 
 **开始提取**：
 """

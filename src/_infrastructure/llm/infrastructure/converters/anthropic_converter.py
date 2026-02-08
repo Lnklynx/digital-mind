@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from src._shared.domain import ChatMessage, ToolCall
+from src._shared.domain import ChatMessage, ToolCall, TextContent, ImageContent
 
 
 class AnthropicConverter:
@@ -18,14 +18,14 @@ class AnthropicConverter:
     4. 消息必须是 user/assistant 交替
     """
 
-    def to_external(self, messages: list[ChatMessage]) -> tuple[str | None, list[dict[str, Any]]]:
+    def to_external(self, messages: list[ChatMessage]) -> tuple[str | list[dict[str, Any]] | None, list[dict[str, Any]]]:
         """ChatMessage → Anthropic dict 格式
 
         Returns:
-            (system_prompt, messages): system prompt 和消息列表
+            (system_prompt, messages): system prompt（字符串或内容块数组）和消息列表
         """
         system_messages = [msg for msg in messages if msg.role == "system"]
-        system_prompt = "\n\n".join(msg.content for msg in system_messages) if system_messages else None
+        system_prompt = self._format_system_messages(system_messages) if system_messages else None
 
         result = []
         for msg in messages:
@@ -35,10 +35,12 @@ class AnthropicConverter:
             if msg.role == "assistant":
                 content_blocks = []
 
-                if msg.content and msg.content.strip():
+                # 处理文本内容
+                text_content = self._extract_text_content(msg)
+                if text_content and text_content.strip():
                     content_blocks.append({
                         "type": "text",
-                        "text": msg.content
+                        "text": text_content
                     })
 
                 if msg.tool_calls:
@@ -68,21 +70,136 @@ class AnthropicConverter:
                         {
                             "type": "tool_result",
                             "tool_use_id": msg.tool_call_id,
-                            "content": msg.content
+                            "content": msg.content if isinstance(msg.content, str) else self._extract_text_content(msg)
                         }
                     ]
                 })
 
             elif msg.role == "user":
+                # User 消息支持多内容块（文本 + 图像）
+                user_content = self._format_user_content(msg)
                 result.append({
                     "role": "user",
-                    "content": msg.content
+                    "content": user_content
                 })
 
         result = self._ensure_alternating(result)
         result = self._validate_messages(result)
 
         return system_prompt, result
+
+    def _format_system_messages(self, system_messages: list[ChatMessage]) -> str | list[dict[str, Any]]:
+        """格式化系统消息，支持多内容块（用于 Prompt Caching）
+
+        Args:
+            system_messages: 系统消息列表
+
+        Returns:
+            字符串或内容块数组
+        """
+        if not system_messages:
+            return None
+
+        # 如果只有一条系统消息且是字符串，直接返回
+        if len(system_messages) == 1 and isinstance(system_messages[0].content, str):
+            return system_messages[0].content
+
+        # 如果有多条消息或包含多内容块，需要合并
+        all_blocks = []
+        for msg in system_messages:
+            if isinstance(msg.content, str):
+                # 字符串内容转换为文本块
+                all_blocks.append({
+                    "type": "text",
+                    "text": msg.content
+                })
+            else:
+                # 多内容块，保持原始结构（包括 cache_control）
+                for block in msg.content:
+                    if isinstance(block, TextContent):
+                        block_dict = {
+                            "type": "text",
+                            "text": block.text
+                        }
+                        # 保留 cache_control
+                        if block.cache_control:
+                            block_dict["cache_control"] = block.cache_control
+                        all_blocks.append(block_dict)
+                    elif isinstance(block, ImageContent):
+                        # 处理图像内容块
+                        image_block = {"type": "image"}
+                        if block.image_url:
+                            image_block["source"] = {
+                                "type": "url",
+                                "url": block.image_url
+                            }
+                        elif block.image_base64:
+                            image_block["source"] = {
+                                "type": "base64",
+                                "media_type": block.media_type,
+                                "data": block.image_base64
+                            }
+                        all_blocks.append(image_block)
+
+        # 如果所有块都没有 cache_control，返回合并的字符串
+        has_cache_control = any(block.get("cache_control") for block in all_blocks)
+        if not has_cache_control and all(block.get("type") == "text" for block in all_blocks):
+            return "\n\n".join(block["text"] for block in all_blocks)
+
+        # 否则返回内容块数组
+        return all_blocks
+
+    def _format_user_content(self, msg: ChatMessage) -> str | list[dict[str, Any]]:
+        """格式化用户消息内容，支持多模态
+
+        Args:
+            msg: 用户消息
+
+        Returns:
+            字符串或内容块数组
+        """
+        if isinstance(msg.content, str):
+            return msg.content
+
+        # 多内容块
+        content_blocks = []
+        for block in msg.content:
+            if isinstance(block, TextContent):
+                content_blocks.append({
+                    "type": "text",
+                    "text": block.text
+                })
+            elif isinstance(block, ImageContent):
+                image_block = {"type": "image"}
+                if block.image_url:
+                    image_block["source"] = {
+                        "type": "url",
+                        "url": block.image_url
+                    }
+                elif block.image_base64:
+                    image_block["source"] = {
+                        "type": "base64",
+                        "media_type": block.media_type,
+                        "data": block.image_base64
+                    }
+                content_blocks.append(image_block)
+
+        # 如果只有一个文本块，返回字符串
+        if len(content_blocks) == 1 and content_blocks[0].get("type") == "text":
+            return content_blocks[0]["text"]
+
+        return content_blocks
+
+    def _extract_text_content(self, msg: ChatMessage) -> str:
+        """提取消息的纯文本内容
+
+        Args:
+            msg: 消息对象
+
+        Returns:
+            纯文本内容
+        """
+        return msg.get_text_content()
 
     def _validate_messages(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """验证并修复消息格式

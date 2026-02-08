@@ -77,6 +77,7 @@ class Message(SQLModelBase, table=True):
         default_factory=lambda: uuid4().hex, index=True, unique=True
     )
     conversation_id: str = Field(index=True)
+    task_id: Optional[str] = Field(default=None, index=True, description="关联的任务ID")
     role: str = Field(max_length=20)  # user / assistant / system / tool
     content: str
     reasoning_content: Optional[str] = Field(

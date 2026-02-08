@@ -20,9 +20,16 @@ MessageRole = Literal["system", "user", "assistant", "tool"]
 
 @dataclass(frozen=True)
 class TextContent:
-    """文本内容块"""
+    """文本内容块
+
+    Attributes:
+        text: 文本内容
+        type: 内容类型，固定为 "text"
+        cache_control: 缓存控制配置（可选），用于 Prompt Caching
+    """
     text: str = ""
     type: Literal["text"] = "text"
+    cache_control: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

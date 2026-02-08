@@ -30,6 +30,9 @@ class ExtractedMemory:
     confidence: float
     importance: float
     entities: list[ExtractedEntity]
+    action: str = "add"  # add, update, skip
+    target_id: str | None = None  # update/skip 时指定目标记忆 ID
+    skip_reason: str | None = None  # skip 时的原因
 
 
 class MemoryExtractor:
@@ -38,8 +41,17 @@ class MemoryExtractor:
     def __init__(self, llm_model: str | None = None):
         self._llm_model = llm_model
 
-    async def extract(self, messages: list[dict], ) -> list[ExtractedMemory]:
-        """从对话中提取记忆"""
+    async def extract(
+            self,
+            messages: list[dict],
+            existing_memories: list[dict] | None = None
+    ) -> list[ExtractedMemory]:
+        """从对话中提取记忆
+
+        Args:
+            messages: 对话消息列表
+            existing_memories: 用户已有的记忆列表，格式为 [{"id": "...", "content": "...", "type": "..."}]
+        """
         if not self._llm_model:
             logger.warning("LLM 未配置，跳过记忆提取")
             return []
@@ -48,7 +60,8 @@ class MemoryExtractor:
         if not conversation_text:
             return []
 
-        raw_memories = await self._call_llm(conversation_text)
+        existing_text = self._format_existing_memories(existing_memories)
+        raw_memories = await self._call_llm(conversation_text, existing_text)
         return self._parse_memories(raw_memories)
 
     def _format_conversation(self, messages: list[dict]) -> str:
@@ -61,9 +74,25 @@ class MemoryExtractor:
                 lines.append(f"{role}: {content}")
         return "\n".join(lines)
 
-    async def _call_llm(self, conversation: str) -> list[dict]:
+    def _format_existing_memories(self, memories: list[dict] | None) -> str:
+        """格式化已有记忆为文本"""
+        if not memories:
+            return "（暂无已有记忆）"
+
+        lines = []
+        for m in memories:
+            memory_id = m.get("id", "")
+            content = m.get("content", "")
+            memory_type = m.get("type", "")
+            lines.append(f"- [{memory_id}] ({memory_type}) {content}")
+        return "\n".join(lines)
+
+    async def _call_llm(self, conversation: str, existing_memories: str) -> list[dict]:
         """调用 LLM 提取记忆"""
-        prompt = MEMORY_EXTRACTION_PROMPT.format(conversation=conversation)
+        prompt = MEMORY_EXTRACTION_PROMPT.format(
+            conversation=conversation,
+            existing_memories=existing_memories
+        )
         request = LLMRequest(
             model=self._llm_model,
             messages=[ChatMessage.user(prompt)],
@@ -84,6 +113,24 @@ class MemoryExtractor:
 
         for item in raw_list:
             try:
+                action = item.get("action", "add")
+                if action not in ("add", "update", "skip"):
+                    action = "add"
+
+                # skip 类型只需要 target_id 和 reason
+                if action == "skip":
+                    memories.append(ExtractedMemory(
+                        content="",
+                        memory_type="",
+                        confidence=0.0,
+                        importance=0.0,
+                        entities=[],
+                        action="skip",
+                        target_id=item.get("target_id"),
+                        skip_reason=item.get("reason")
+                    ))
+                    continue
+
                 memory_type = item.get("type", "world")
                 if memory_type not in [t.value for t in MemoryType]:
                     memory_type = MemoryType.WORLD.value
@@ -108,16 +155,22 @@ class MemoryExtractor:
 
                 entities = [e for e in entities if e.name]
 
+                content = item.get("content", "")
+                if not content:
+                    continue
+
                 memories.append(ExtractedMemory(
-                    content=item.get("content", ""),
+                    content=content,
                     memory_type=memory_type,
                     confidence=confidence,
                     importance=importance,
-                    entities=entities
+                    entities=entities,
+                    action=action,
+                    target_id=item.get("target_id")
                 ))
 
             except Exception as e:
                 logger.warning(f"解析记忆失败: {e}, item: {item}")
                 continue
 
-        return [m for m in memories if m.content]
+        return memories

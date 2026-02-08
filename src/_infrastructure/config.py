@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     # LLM 配置
     llm_provider: str = "openai"
     llm_model: str = "qwen3-max"
-    memory_extract_model: str = "qwen3-max-2026-01-23"
+    memory_extract_model: str = "gpt-5.2"
     openai_api_key: str = ""
     anthropic_api_key: str = ""
     deepseek_api_key: str = ""

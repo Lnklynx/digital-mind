@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from src._shared.domain import ChatMessage, ToolCall
+from src._shared.domain import ChatMessage, ToolCall, TextContent, ImageContent
 
 
 class OpenAIConverter:
@@ -16,7 +16,10 @@ class OpenAIConverter:
         """ChatMessage → OpenAI dict 格式"""
         result = []
         for msg in messages:
-            item: dict[str, Any] = {"role": msg.role, "content": msg.content}
+            # 格式化消息内容（支持多内容块）
+            content = self._format_content(msg)
+
+            item: dict[str, Any] = {"role": msg.role, "content": content}
 
             if msg.role == "assistant" and msg.tool_calls:
                 item["tool_calls"] = [
@@ -36,6 +39,52 @@ class OpenAIConverter:
 
             result.append(item)
         return result
+
+    def _format_content(self, msg: ChatMessage) -> str | list[dict[str, Any]]:
+        """格式化消息内容，支持多内容块（用于多模态）
+
+        Args:
+            msg: 消息对象
+
+        Returns:
+            字符串或内容块数组
+        """
+        # 如果是字符串，直接返回
+        if isinstance(msg.content, str):
+            return msg.content
+
+        # 如果是多内容块，转换为 OpenAI 格式
+        content_blocks = []
+        for block in msg.content:
+            if isinstance(block, TextContent):
+                content_blocks.append({
+                    "type": "text",
+                    "text": block.text
+                })
+            elif isinstance(block, ImageContent):
+                # OpenAI 图像格式
+                if block.image_url:
+                    content_blocks.append({
+                        "type": "image_url",
+                        "image_url": {
+                            "url": block.image_url,
+                            "detail": block.detail
+                        }
+                    })
+                elif block.image_base64:
+                    content_blocks.append({
+                        "type": "image_url",
+                        "image_url": {
+                            "url": f"data:{block.media_type};base64,{block.image_base64}",
+                            "detail": block.detail
+                        }
+                    })
+
+        # 如果只有一个文本块，返回字符串
+        if len(content_blocks) == 1 and content_blocks[0].get("type") == "text":
+            return content_blocks[0]["text"]
+
+        return content_blocks
 
     def from_external(self, messages: list[dict[str, Any]]) -> list[ChatMessage]:
         """OpenAI dict 格式 → ChatMessage"""

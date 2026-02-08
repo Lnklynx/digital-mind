@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import List, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -78,6 +79,50 @@ class MessageRepo:
         async with async_session() as session:
             result = await session.execute(stmt)
             return result.rowcount
+
+    async def list_since(
+            self,
+            conversation_id: str,
+            since: datetime,
+    ) -> Sequence[Message]:
+        """获取指定时间之后的消息
+
+        Args:
+            conversation_id: 会话ID
+            since: 起始时间（不包含）
+        """
+        query = select(Message).where(
+            Message.conversation_id == conversation_id,
+            Message.is_deleted == False,
+            Message.created_at > since,
+        ).order_by(Message.created_at)
+
+        if self._db:
+            result = await self._db.execute(query)
+            return result.scalars().all()
+
+        async with async_session() as session:
+            result = await session.execute(query)
+            return result.scalars().all()
+
+    async def list_by_task(self, task_id: str) -> Sequence[Message]:
+        """获取指定任务的所有消息
+
+        Args:
+            task_id: 任务ID
+        """
+        query = select(Message).where(
+            Message.task_id == task_id,
+            Message.is_deleted == False,
+        ).order_by(Message.created_at)
+
+        if self._db:
+            result = await self._db.execute(query)
+            return result.scalars().all()
+
+        async with async_session() as session:
+            result = await session.execute(query)
+            return result.scalars().all()
 
 
 # 全局单例

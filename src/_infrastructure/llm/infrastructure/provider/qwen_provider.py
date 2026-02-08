@@ -8,7 +8,7 @@ from src._shared.domain import TokenUsage
 
 from src._infrastructure.llm.domain.base import BaseLLM, LLMResponse
 from src._infrastructure.llm.domain.requests import LLMRequest
-from src._shared.domain import ChatMessage, ToolCall
+from src._shared.domain import ChatMessage, ToolCall, TextContent
 from src._infrastructure.llm.infrastructure.converters.qwen_converter import QwenConverter
 from src._shared.utils.logger import get_logger
 
@@ -442,21 +442,85 @@ class QwenLLM(BaseLLM):
     def _apply_auto_cache_strategy(self, messages: list[ChatMessage]) -> list[ChatMessage]:
         """自动应用缓存策略
 
-        缓存机制：标记最后一条消息，自动匹配前20个块中任意一个
+        优化策略：
+        1. 识别系统消息的多内容块结构，为每个内容块添加缓存标记
+           - Layer 1 (静态提示词): 长期缓存
+           - Layer 2 (任务上下文): 短期缓存
+        2. 标记最后一条消息（无论类型），以最大化缓存命中效果
+
+        缓存机制：Qwen 支持最多20个缓存点，基于前缀匹配
+
+        Args:
+            messages: 原始消息列表
+
+        Returns:
+            添加缓存标记后的消息列表
         """
         if not messages:
             return messages
 
-        last_msg = messages[-1]
-        new_last_msg = ChatMessage(
-            role=last_msg.role,
-            content=last_msg.content,
-            tool_calls=last_msg.tool_calls,
-            tool_call_id=last_msg.tool_call_id,
-            db_id=last_msg.db_id,
-            cache_control={"type": "ephemeral"},
-            metadata=last_msg.metadata.copy() if last_msg.metadata else {}
-        )
+        result = []
 
-        logger.info(f"[QwenCache] 缓存标记最后一条消息 | 消息总数: {len(messages)}, role={new_last_msg.role}, cache_control={new_last_msg.cache_control}")
-        return messages[:-1] + [new_last_msg]
+        # 遍历消息
+        for idx, msg in enumerate(messages):
+            is_last = (idx == len(messages) - 1)
+
+            # 处理系统消息的多内容块结构
+            if msg.role == "system" and isinstance(msg.content, list):
+                # 为每个内容块添加缓存标记
+                new_content_blocks = []
+                for block in msg.content:
+                    if isinstance(block, TextContent):
+                        new_content_blocks.append(TextContent(
+                            text=block.text,
+                            cache_control={"type": "ephemeral"}
+                        ))
+                    else:
+                        new_content_blocks.append(block)
+
+                new_msg = ChatMessage(
+                    role=msg.role,
+                    content=new_content_blocks,
+                    tool_calls=msg.tool_calls,
+                    tool_call_id=msg.tool_call_id,
+                    db_id=msg.db_id,
+                    cache_control=msg.cache_control,
+                    metadata=msg.metadata.copy() if msg.metadata else {},
+                    content_type=msg.content_type
+                )
+                result.append(new_msg)
+                logger.info(f"[QwenCache] 标记系统消息的多内容块 | idx={idx}, blocks={len(new_content_blocks)}")
+
+            # 如果消息已经有缓存标记，保留它
+            elif msg.cache_control:
+                result.append(msg)
+                logger.info(f"[QwenCache] 保留已有缓存标记 | idx={idx}, role={msg.role}")
+
+            # 如果是最后一条消息，且还没有缓存标记，添加标记
+            elif is_last:
+                new_msg = ChatMessage(
+                    role=msg.role,
+                    content=msg.content,
+                    tool_calls=msg.tool_calls,
+                    tool_call_id=msg.tool_call_id,
+                    db_id=msg.db_id,
+                    cache_control={"type": "ephemeral"},
+                    metadata=msg.metadata.copy() if msg.metadata else {},
+                    content_type=msg.content_type
+                )
+                result.append(new_msg)
+                logger.info(f"[QwenCache] 标记最后一条消息 | idx={idx}, role={msg.role}")
+
+            else:
+                result.append(msg)
+
+        # 统计缓存点数（包括内容块级别的缓存）
+        cache_points = 0
+        for m in result:
+            if m.cache_control:
+                cache_points += 1
+            if isinstance(m.content, list):
+                cache_points += sum(1 for block in m.content if hasattr(block, 'cache_control') and block.cache_control)
+
+        logger.info(f"[QwenCache] 缓存策略应用完成 | 消息总数: {len(messages)}, 缓存点数: {cache_points}")
+        return result

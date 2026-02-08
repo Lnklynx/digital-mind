@@ -51,6 +51,7 @@ class ConversationService:
             extra: dict | None = None,
             raw_content: str | None = None,
             reasoning_content: str | None = None,
+            task_id: str | None = None,
     ) -> Message:
         """向会话中添加一条新消息（底层方法）"""
         async with async_session() as db:
@@ -63,6 +64,7 @@ class ConversationService:
 
             message = Message(
                 conversation_id=conversation.conversation_id,
+                task_id=task_id,
                 role=role,
                 content=content,
                 raw_content=raw_content,
@@ -78,6 +80,7 @@ class ConversationService:
             extra: dict | None = None,
             raw_content: str | None = None,
             reasoning_content: str | None = None,
+            task_id: str | None = None,
     ) -> Message:
         """保存 ChatMessage 到数据库"""
         final_extra = extra.copy() if extra else {}
@@ -96,7 +99,8 @@ class ConversationService:
             message.content,
             final_extra if final_extra else None,
             raw_content=raw_content,
-            reasoning_content=reasoning_content
+            reasoning_content=reasoning_content,
+            task_id=task_id,
         )
 
     async def add_chat_messages_batch(
@@ -245,6 +249,45 @@ class ConversationService:
                 history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None, db_id=old_msg.db_id)
 
             return history
+
+    async def load_messages_since(
+            self,
+            conversation_id: str,
+            since: datetime,
+    ) -> list[ChatMessage]:
+        """加载指定时间之后的消息
+
+        用于任务级别的记忆提取，只获取当前任务相关的消息。
+
+        Args:
+            conversation_id: 会话UID
+            since: 起始时间（不包含）
+        """
+        async with async_session() as db:
+            msg_repo = MessageRepo(db)
+            rows = await msg_repo.list_since(conversation_id, since)
+
+            return [
+                ChatMessage(role=row.role, content=row.content, db_id=row.id)
+                for row in rows
+                if row.role in ("user", "assistant") and row.content
+            ]
+
+    async def load_messages_by_task(self, task_id: str) -> list[ChatMessage]:
+        """加载指定任务的所有消息
+
+        Args:
+            task_id: 任务ID
+        """
+        async with async_session() as db:
+            msg_repo = MessageRepo(db)
+            rows = await msg_repo.list_by_task(task_id)
+
+            return [
+                ChatMessage(role=row.role, content=row.content, db_id=row.id)
+                for row in rows
+                if row.role in ("user", "assistant") and row.content
+            ]
 
     async def load_history_for_api(self, conversation_id: str) -> list[dict]:
         """提供给 API 的历史消息数据结构"""

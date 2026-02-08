@@ -27,6 +27,25 @@ class ResourceRef:
 
 
 @dataclass
+class TaskPromptCache:
+    """任务级别的 Prompt 缓存
+
+    在任务执行开始时构建一次，后续迭代复用。
+    将 N 次数据库查询 + N 次向量检索减少为各 1 次。
+
+    分层架构：
+    - Layer 1 (static_prompt): 纯静态，可利用 Prompt Caching
+    - Layer 2 (runtime_context + task_context): 动态，每次构建
+    - Layer 3 (memory_context): 动态，向量检索
+    """
+    task_id: str
+    static_prompt: str  # 纯静态 base_prompt（不含动态参数）
+    runtime_context: str  # 运行时上下文（date/time/tz/lang）
+    task_context: str | None  # 资源引用等（不含 iteration）
+    memory_context: str | None  # 检索到的记忆
+
+
+@dataclass
 class TaskContext:
     """任务上下文（由调用者传入）
 
@@ -64,130 +83,11 @@ class PromptBuilder:
     4. 注入运行时上下文（日期、时间等）
     """
 
-    def build_system_prompt(
-        self,
-        base_prompt: str,
-        task_context: TaskContext | None = None,
-        memories: list[Memory] | None = None,
-        iteration: int = 0,
-        confidence_threshold: float = 0.5,
-    ) -> str:
-        """构建完整的系统 Prompt（新接口，数据传入）
-
-        Args:
-            base_prompt: 基础系统提示词
-            task_context: 任务上下文（由调用者传入）
-            memories: 记忆列表（由调用者传入）
-            iteration: 当前迭代次数
-            confidence_threshold: 记忆置信度阈值
-
-        Returns:
-            完整的系统 Prompt
-        """
-        parts = [self._inject_runtime_context(base_prompt)]
-
-        if task_context:
-            task_ctx_str = self._format_task_context(task_context, iteration)
-            if task_ctx_str:
-                parts.append(task_ctx_str)
-
-        if memories:
-            memory_str = self._format_memories(memories, confidence_threshold)
-            if memory_str:
-                parts.append(f"## Relevant Memories\n{memory_str}")
-
-        return "\n\n".join(parts)
-
-    async def build_system_prompt_async(
-        self,
-        base_prompt: str,
-        current_query: str = "",
-        iteration: int = 0,
-        user_id: str | None = None,
-        task_id: str | None = None,
-        conversation_id: str | None = None,
-        enable_memory: bool = True,
-        memory_config: "AgentMemoryConfig | None" = None,
-    ) -> str:
-        """构建完整的系统 Prompt（兼容旧接口，会反向查询）
-
-        这是一个临时兼容方法，用于支持 AgentExecutor 的现有代码。
-        新代码应该使用 build_system_prompt() 方法。
-
-        Args:
-            base_prompt: 基础系统提示词
-            current_query: 当前查询
-            iteration: 当前迭代次数
-            user_id: 用户ID（用于记忆检索）
-            task_id: 任务ID（用于构建任务上下文）
-            conversation_id: 会话ID（预留参数）
-            enable_memory: 是否启用记忆
-            memory_config: 记忆配置
-
-        Returns:
-            完整的系统 Prompt
-        """
-        # 1. 注入动态参数（日期、时间等）
-        system_prompt = self._inject_runtime_context(base_prompt)
-        parts = [system_prompt]
-
-        # 2. 注入任务上下文（包含资源引用）
-        if task_id:
-            task_context = await self._build_task_context_from_service(
-                task_id, iteration
-            )
-            if task_context:
-                parts.append(f"\n{task_context}")
-
-        # 3. 注入记忆（如果启用，使用全局记忆服务）
-        if enable_memory and memory_config and user_id:
-            memory_context = await self._inject_memory(
-                current_query, user_id, memory_config
-            )
-            if memory_context:
-                parts.append(f"\n## Relevant Memories\n{memory_context}")
-
-        return "\n".join(parts)
-
-    async def _build_task_context_from_service(
-        self, task_id: str, iteration: int
-    ) -> str:
-        """从 TaskService 构建任务上下文（兼容旧代码）
-
-        Args:
-            task_id: 任务ID
-            iteration: 当前迭代次数
-
-        Returns:
-            任务上下文文本
-        """
-        try:
-            # 动态导入，避免循环依赖
-            from src.conversation.application.task_service import (
-                task_application_service,
-            )
-
-            task = await task_application_service.get_task(task_id)
-            if not task or not task.extra:
-                return ""
-
-            # 创建 TaskContext
-            task_context = TaskContext.from_task_extra(
-                task_id=task_id,
-                extra_dict=task.extra.to_dict(),
-            )
-
-            return self._format_task_context(task_context, iteration)
-
-        except Exception as e:
-            logger.error(f"构建任务上下文失败: {e}", exc_info=True)
-            return ""
-
     async def _inject_memory(
-        self,
-        query: str,
-        user_id: str,
-        memory_config: "AgentMemoryConfig",
+            self,
+            query: str,
+            user_id: str,
+            memory_config: "AgentMemoryConfig",
     ) -> str:
         """注入记忆上下文（兼容旧代码）
 
@@ -230,21 +130,19 @@ class PromptBuilder:
             logger.error(f"记忆注入失败: {e}")
             return ""
 
-    def _format_task_context(self, task_context: TaskContext, iteration: int) -> str:
-        """格式化任务上下文
+    def _format_task_context_static(self, task_context: TaskContext) -> str:
+        """格式化任务上下文（不含 iteration，用于缓存）
 
         Args:
             task_context: 任务上下文
-            iteration: 当前迭代次数
 
         Returns:
-            格式化后的任务上下文文本
+            格式化后的任务上下文文本（不含 iteration）
         """
         parts = []
 
         parts.append("## Current Task Context")
         parts.append(f"- Task ID: {task_context.task_id}")
-        parts.append(f"- Iteration: {iteration}")
 
         if task_context.resource_refs:
             parts.append("\n## Attached Resources")
@@ -270,11 +168,7 @@ class PromptBuilder:
 
         return "\n".join(parts)
 
-    def _format_memories(
-        self,
-        memories: list[Memory],
-        confidence_threshold: float,
-    ) -> str:
+    def _format_memories(self, memories: list[Memory], confidence_threshold: float, ) -> str:
         """格式化记忆列表
 
         Args:
@@ -292,8 +186,23 @@ class PromptBuilder:
 
         return "\n".join(lines)
 
+    def _build_runtime_context(self) -> str:
+        """构建运行时上下文字符串
+
+        优化：只保留日期，移除精确时间，提高缓存命中率
+
+        Returns:
+            格式化的运行时上下文（date/tz/lang）
+        """
+        now = datetime.now()
+        return (
+            f"# Runtime\n"
+            f"{now.strftime('%Y-%m-%d')} ({now.strftime('%A')}) | "
+            f"TZ: Asia/Shanghai | Lang: zh-CN"
+        )
+
     def _inject_runtime_context(self, prompt: str) -> str:
-        """注入运行时上下文参数（日期、时间、时区等）
+        """注入运行时上下文参数（兼容旧接口）
 
         Args:
             prompt: 原始系统提示词
@@ -314,6 +223,169 @@ class PromptBuilder:
             )
         except KeyError:
             return prompt
+
+    async def build_prompt_cache(
+            self,
+            base_prompt: str,
+            current_query: str = "",
+            task_id: str | None = None,
+            user_id: str | None = None,
+            enable_memory: bool = True,
+            memory_config: "AgentMemoryConfig | None" = None,
+    ) -> TaskPromptCache:
+        """构建任务级别的 Prompt 缓存（只调用一次）
+
+        在任务执行开始时调用，将数据库查询和向量检索的结果缓存起来。
+
+        分层架构：
+        - Layer 1 (static_prompt): 纯静态，可利用 Prompt Caching
+        - Layer 2 (runtime_context + task_context): 动态，每次构建
+        - Layer 3 (memory_context): 动态，向量检索
+
+        Args:
+            base_prompt: 基础系统提示词（纯静态，不含占位符）
+            current_query: 当前查询（用于记忆检索）
+            task_id: 任务ID
+            user_id: 用户ID（用于记忆检索）
+            enable_memory: 是否启用记忆
+            memory_config: 记忆配置
+
+        Returns:
+            TaskPromptCache 缓存对象
+        """
+        # 1. 静态提示词（纯静态，可缓存）
+        static_prompt = base_prompt
+
+        # 2. 运行时上下文（动态）
+        runtime_context = self._build_runtime_context()
+
+        # 3. 构建任务上下文（不含 iteration）
+        task_context = None
+        if task_id:
+            task_context = await self._build_task_context_static_from_service(task_id)
+
+        # 4. 检索记忆
+        memory_context = None
+        if enable_memory and memory_config and user_id:
+            memory_context = await self._inject_memory(
+                current_query, user_id, memory_config
+            )
+
+        return TaskPromptCache(
+            task_id=task_id or "",
+            static_prompt=static_prompt,
+            runtime_context=runtime_context,
+            task_context=task_context,
+            memory_context=memory_context,
+        )
+
+    def build_from_cache(self, cache: TaskPromptCache, iteration: int) -> str:
+        """从缓存构建完整的系统 Prompt（每次迭代调用）
+
+        ⚠️ 已废弃：建议使用 build_system_message_from_cache() 以支持多级缓存
+
+        纯内存操作，不涉及数据库或向量检索。
+
+        分层组装：
+        - Layer 1: static_prompt（纯静态，可利用 Prompt Caching）
+        - Layer 2: runtime_context + task_context（动态）
+        - Layer 3: memory_context（动态）
+
+        Args:
+            cache: 任务级别的 Prompt 缓存
+            iteration: 当前迭代次数
+
+        Returns:
+            完整的系统 Prompt
+        """
+        parts = [cache.static_prompt]
+
+        # Layer 2: 运行时上下文
+        parts.append(f"\n{cache.runtime_context}")
+
+        # Layer 2: 任务上下文（不再添加 iteration，提高缓存命中率）
+        if cache.task_context:
+            parts.append(f"\n{cache.task_context}")
+
+        # Layer 3: 记忆
+        if cache.memory_context:
+            parts.append(f"\n## Relevant Memories\n{cache.memory_context}")
+
+        return "\n".join(parts)
+
+    def build_system_message_from_cache(
+        self,
+        cache: TaskPromptCache,
+        iteration: int
+    ) -> "ChatMessage":
+        """从缓存构建系统消息（多内容块，支持多级缓存）
+
+        使用多内容块格式，构建两层结构：
+        - Layer 1: 静态提示词（纯静态，适合长期缓存）
+        - Layer 2: 任务上下文 + 记忆 + 运行时上下文（动态，适合短期缓存）
+
+        注意：不在此处添加 cache_control 标记，由 LLM Provider 层根据模型特性自动处理
+
+        Args:
+            cache: 任务级别的 Prompt 缓存
+            iteration: 当前迭代次数（暂未使用，保留接口兼容性）
+
+        Returns:
+            包含多个内容块的系统消息
+        """
+        from src._shared.domain import ChatMessage, TextContent
+
+        content_blocks = []
+
+        # Layer 1: 静态提示词（适合长期缓存）
+        content_blocks.append(TextContent(
+            text=cache.static_prompt
+        ))
+
+        # Layer 2: 任务上下文 + 记忆 + 运行时上下文（适合短期缓存）
+        parts = []
+
+        # 添加运行时上下文（只包含日期，同一天内不变）
+        parts.append(cache.runtime_context)
+
+        # 添加任务上下文
+        if cache.task_context:
+            parts.append(cache.task_context)
+
+        # 添加记忆
+        if cache.memory_context:
+            parts.append(f"## Relevant Memories\n{cache.memory_context}")
+
+        content_blocks.append(TextContent(
+            text="\n".join(parts)
+        ))
+
+        return ChatMessage(
+            role="system",
+            content=content_blocks
+        )
+
+    async def _build_task_context_static_from_service(self, task_id: str) -> str:
+        """从 TaskService 构建任务上下文（不含 iteration） """
+        try:
+            from src.conversation.application.task_service import (
+                task_application_service,
+            )
+
+            task = await task_application_service.get_task(task_id)
+            if not task or not task.extra:
+                return ""
+
+            task_context = TaskContext.from_task_extra(
+                task_id=task_id,
+                extra_dict=task.extra.to_dict(),
+            )
+
+            return self._format_task_context_static(task_context)
+
+        except Exception as e:
+            logger.error(f"构建任务上下文失败: {e}", exc_info=True)
+            return ""
 
 
 # 全局单例

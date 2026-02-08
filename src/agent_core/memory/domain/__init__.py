@@ -37,10 +37,6 @@ from .events import (
 # Repository接口
 from .repositories import MemoryRepository, MemoryQueryService
 
-# 策略接口（保持兼容）
-from .extraction import ExtractionStrategy, NoExtractionStrategy, ExtractionResult
-from .retrieval import RetrievalStrategy, NoRetrievalStrategy, RetrievalResult
-
 __all__ = [
     # 聚合根
     "Memory",
@@ -66,11 +62,4 @@ __all__ = [
     # Repository接口
     "MemoryRepository",
     "MemoryQueryService",
-    # 策略接口
-    "ExtractionStrategy",
-    "NoExtractionStrategy",
-    "ExtractionResult",
-    "RetrievalStrategy",
-    "NoRetrievalStrategy",
-    "RetrievalResult",
 ]

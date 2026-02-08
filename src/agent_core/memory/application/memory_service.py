@@ -11,12 +11,14 @@ from typing import TYPE_CHECKING
 import asyncio
 
 from src._infrastructure.database import async_session
+from src._shared.kernel.context_var import user_info
 from src._shared.utils.logger import get_logger
 from src.agent_core.memory.domain.memory import Memory as DomainMemory
 from src.agent_core.memory.domain.entity_info import EntityInfo
 from src.agent_core.memory.infrastructure import MemoryRepositoryImpl
 from src.agent_core.memory.infrastructure.extraction import MemoryExtractor
 from src.agent_core.memory.infrastructure.reflection import MemoryReflector
+from src.agent_core.memory.infrastructure.persistence import MemoryRepo
 from src.agent_core.memory.infrastructure.retrieval import (
     EntityRetriever,
     KeywordRetriever,
@@ -64,35 +66,35 @@ class MemoryApplicationService:
             "entity": 0.6
         }
 
-    async def retain(self, messages: list[dict], user_id: str | None = None,
-                     conversation_id: int | None = None, ) -> list[DomainMemory]:
-        """从对话中提取并保存记忆（Retain 操作）"""
-        # 1. 提取记忆
-        extracted = await self._extractor.extract(messages)
-        logger.info(f"[Retain] 已成功提取记忆:{extracted}")
+    async def retain(self, messages: list[dict], conversation_id: int, ) -> list[DomainMemory]:
+        """从对话中提取并保存记忆（Retain 操作）
+
+        优化后的流程：
+        1. 智能选择历史记忆（向量检索相关 + 高重要性）
+        2. 将历史记忆传入 LLM，一次性完成提取+去重
+        3. 根据 action 处理：add 直接保存，update 建立替代关系，skip 跳过
+        """
+        user_id = user_info.get().user_id
+
+        # 1. 智能选择历史记忆
+        existing_memories = await self._get_relevant_memories(messages, user_id)
+
+        # 2. 提取记忆（传入历史记忆，LLM 一次性完成去重）
+        extracted = await self._extractor.extract(messages, existing_memories)
+        logger.info(f"[Retain] 提取结果: {len(extracted)} 条")
 
         if not extracted:
             return []
 
-        # 2. 保存记忆
+        # 3. 根据 action 处理
         saved = []
         async with async_session() as db:
             repo = MemoryRepositoryImpl(db)
             for item in extracted:
-                # 冲突检测
-                if self._enable_reflection:
-                    conflict_result = await self._reflector.check_and_handle_conflict(
-                        new_content=item.content,
-                        new_memory_type=item.memory_type,
-                        user_id=user_id,
-                        db=db
-                    )
-                    if conflict_result.get("action") == "skip":
-                        logger.info(f"[Retain] 跳过重复记忆")
-                        continue
-                    supersede_id = conflict_result.get("supersede_id")
-                else:
-                    supersede_id = None
+                # skip: 跳过重复记忆
+                if item.action == "skip":
+                    logger.info(f"[Retain] 跳过重复记忆: {item.skip_reason}")
+                    continue
 
                 # 构建元数据
                 metadata = {
@@ -105,8 +107,8 @@ class MemoryApplicationService:
                     EntityInfo(
                         name=e.name,
                         entity_type=e.entity_type,
-                        description=e.description,  # 传递 description
-                        relation_type="context",  # 默认为 context
+                        description=e.description,
+                        relation_type="context",
                     )
                     for e in item.entities
                 ]
@@ -118,18 +120,22 @@ class MemoryApplicationService:
                     memory_type=item.memory_type,
                     confidence=item.confidence,
                     importance=item.importance,
-                    entity_infos=entity_infos,  # 传递 EntityInfo
+                    entity_infos=entity_infos,
                     metadata=metadata
                 )
 
-                # 处理替代关系
-                if supersede_id:
-                    old_memory = await repo.find_by_id(supersede_id)
+                # update: 处理替代关系
+                if item.action == "update" and item.target_id:
+                    old_memory = await repo.find_by_id(item.target_id)
                     if old_memory:
                         memory.version = old_memory.version + 1
-                        memory.metadata["parent_id"] = supersede_id
+                        memory.metadata["parent_id"] = item.target_id
                         old_memory.supersede_by(memory)
                         await repo.save(old_memory)
+                        logger.info(f"[Retain] 更新记忆: {item.target_id} -> {memory.memory_id}")
+                    else:
+                        # target_id 不存在，降级为 add
+                        logger.warning(f"[Retain] target_id 不存在，降级为 add: {item.target_id}")
 
                 # 保存记忆
                 saved_memory = await repo.save(memory)
@@ -140,6 +146,83 @@ class MemoryApplicationService:
 
         logger.info(f"[Retain] 提取并保存 {len(saved)} 条记忆")
         return saved
+
+    async def _get_relevant_memories(
+        self,
+        messages: list[dict],
+        user_id: str,
+        relevant_limit: int = 20,
+        important_limit: int = 10
+    ) -> list[dict]:
+        """智能选择历史记忆：向量检索相关 + 高重要性
+
+        Args:
+            messages: 对话消息列表
+            user_id: 用户 ID
+            relevant_limit: 向量检索返回的相关记忆数量
+            important_limit: 高重要性记忆数量
+        """
+        # 提取最后一条用户消息和最后一条 assistant 消息作为查询
+        # 用户消息包含问题/请求，assistant 消息包含结论/事实
+        last_user_msg = ""
+        last_assistant_msg = ""
+        for m in reversed(messages):
+            role = m.get("role", "")
+            content = m.get("content", "")
+            if not content:
+                continue
+            if role == "user" and not last_user_msg:
+                last_user_msg = content
+            elif role == "assistant" and not last_assistant_msg:
+                last_assistant_msg = content
+            if last_user_msg and last_assistant_msg:
+                break
+
+        # 合并查询文本，截取避免过长
+        query_parts = []
+        if last_user_msg:
+            query_parts.append(last_user_msg[:500])
+        if last_assistant_msg:
+            query_parts.append(last_assistant_msg[:500])
+        query_text = "\n".join(query_parts)
+
+        seen_ids = set()
+        result = []
+
+        # 1. 向量检索相关记忆
+        if query_text:
+            try:
+                relevant = await self._store.search(
+                    query=query_text,
+                    top_k=relevant_limit,
+                    where={"user_id": user_id}
+                )
+                for m in relevant:
+                    if m.memory_id not in seen_ids:
+                        seen_ids.add(m.memory_id)
+                        result.append({
+                            "id": m.memory_id,
+                            "content": m.content,
+                            "type": m.memory_type
+                        })
+            except Exception as e:
+                logger.warning(f"[Retain] 向量检索失败: {e}")
+
+        # 2. 补充高重要性记忆
+        async with async_session() as db:
+            repo = MemoryRepo(db)
+            important = await repo.list_active(user_id=user_id, limit=important_limit)
+            for m in important:
+                if m.memory_id not in seen_ids:
+                    seen_ids.add(m.memory_id)
+                    result.append({
+                        "id": m.memory_id,
+                        "content": m.content,
+                        "type": m.memory_type
+                    })
+
+        logger.info(f"[Retain] 智能选择历史记忆: {len(result)} 条")
+        return result
 
     async def recall(self, query: str, user_id: str | None = None,
                      top_k: int = 5, use_fusion: bool = True, ) -> list[MemoryItem]:

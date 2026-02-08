@@ -4,7 +4,7 @@ import base64
 import uuid
 from typing import Any
 
-from src._shared.domain import ChatMessage, ToolCall
+from src._shared.domain import ChatMessage, ToolCall, TextContent, ImageContent
 
 
 class GeminiConverter:
@@ -27,7 +27,13 @@ class GeminiConverter:
             (system_instruction, contents): system instruction 和消息列表
         """
         system_messages = [msg for msg in messages if msg.role == "system"]
-        system_instruction = "\n\n".join(msg.content for msg in system_messages) if system_messages else None
+        # Gemini system instruction 只支持字符串，需要提取文本内容
+        system_instruction = None
+        if system_messages:
+            text_parts = []
+            for msg in system_messages:
+                text_parts.append(msg.get_text_content())
+            system_instruction = "\n\n".join(text_parts)
 
         result = []
         for msg in messages:
@@ -37,8 +43,10 @@ class GeminiConverter:
             if msg.role == "assistant":
                 parts = []
 
-                if msg.content and msg.content.strip():
-                    text_part = {"text": msg.content}
+                # 提取文本内容
+                text_content = msg.get_text_content()
+                if text_content and text_content.strip():
+                    text_part = {"text": text_content}
                     text_signature = msg.metadata.get("gemini_text_signature")
                     if text_signature:
                         if isinstance(text_signature, bytes):
@@ -82,7 +90,7 @@ class GeminiConverter:
                             "functionResponse": {
                                 "name": msg.tool_call_id or "",
                                 "response": {
-                                    "content": msg.content
+                                    "content": msg.content if isinstance(msg.content, str) else msg.get_text_content()
                                 }
                             }
                         }
@@ -90,12 +98,51 @@ class GeminiConverter:
                 })
 
             elif msg.role == "user":
+                # 格式化用户消息，支持多模态
+                parts = self._format_user_parts(msg)
                 result.append({
                     "role": "user",
-                    "parts": [{"text": msg.content}]
+                    "parts": parts
                 })
 
         return system_instruction, result
+
+    def _format_user_parts(self, msg: ChatMessage) -> list[dict[str, Any]]:
+        """格式化用户消息的 parts，支持多模态
+
+        Args:
+            msg: 用户消息
+
+        Returns:
+            parts 数组
+        """
+        if isinstance(msg.content, str):
+            return [{"text": msg.content}]
+
+        # 多内容块
+        parts = []
+        for block in msg.content:
+            if isinstance(block, TextContent):
+                parts.append({"text": block.text})
+            elif isinstance(block, ImageContent):
+                # Gemini 图像格式
+                if block.image_url:
+                    # URL 格式（需要先下载）
+                    parts.append({
+                        "inline_data": {
+                            "mime_type": block.media_type,
+                            "data": block.image_url  # 注意：Gemini 可能需要 base64 数据
+                        }
+                    })
+                elif block.image_base64:
+                    parts.append({
+                        "inline_data": {
+                            "mime_type": block.media_type,
+                            "data": block.image_base64
+                        }
+                    })
+
+        return parts if parts else [{"text": ""}]
 
     def convert_tools(self, tools: list[dict]) -> dict[str, Any]:
         """转换 OpenAI tool 格式到 Gemini tool 格式

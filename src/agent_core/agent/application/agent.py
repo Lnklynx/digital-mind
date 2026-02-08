@@ -180,6 +180,7 @@ class Agent:
                 conversation_id: str,
                 message: ChatMessage,
                 reasoning_content: str | None = None,
+                task_id: str | None = None,
             ) -> None:
                 if not conversation_id or not agent._services:
                     return
@@ -188,7 +189,8 @@ class Agent:
                     await agent._services.conversation_service.add_chat_message(
                         conversation_id,
                         message,
-                        reasoning_content=reasoning_content
+                        reasoning_content=reasoning_content,
+                        task_id=task_id,
                     )
                     logger.info(f"持久化消息成功 | role: {message.role}")
                 except Exception as e:

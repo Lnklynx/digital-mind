@@ -14,7 +14,10 @@ from src._shared.utils.token_counter import count_message_tokens
 from src.agent_core.agent.domain.execution_state import ExecutionState
 from src.agent_core.agent.domain.result import AgentResult
 from src.agent_core.agent.domain.task import AgentTask
-from src.agent_core.agent.infrastructure.protocols import CallbackEvent
+from src.agent_core.agent.infrastructure.protocols import (
+    CallbackEvent,
+    ExecutionServices,
+)
 from src.agent_core.tools.context import PendingUserInput as ToolPendingUserInput
 
 if TYPE_CHECKING:
@@ -67,6 +70,7 @@ class AgentExecutor:
             conversation_id: str,
             message: ChatMessage,
             reasoning_content: str | None = None,
+            task_id: str | None = None,
     ):
         """统一的消息持久化方法
 
@@ -75,9 +79,10 @@ class AgentExecutor:
             conversation_id: 会话ID
             message: 消息对象
             reasoning_content: 思考内容（可选）
+            task_id: 关联的任务ID（可选）
         """
         if callbacks:
-            await callbacks.on_message_persist(conversation_id, message, reasoning_content)
+            await callbacks.on_message_persist(conversation_id, message, reasoning_content, task_id)
 
     @traceable(name="agent_execute", run_type="chain")
     async def execute(
@@ -97,6 +102,27 @@ class AgentExecutor:
             执行结果
         """
         logger.info(f"AgentExecutor开始执行任务: {task.task_id}")
+
+        # 构建 Prompt 缓存（只执行一次数据库查询和向量检索）
+        if services.prompt_cache is None:
+            current_query = task.messages[-1].content if task.messages else ""
+            prompt_cache = await services.prompt_builder.build_prompt_cache(
+                base_prompt=self._config.system_prompt,
+                current_query=current_query,
+                task_id=task.task_id,
+                user_id=None,
+                enable_memory=self._config.features.enable_memory,
+                memory_config=self._config.memory if self._config.features.enable_memory else None,
+            )
+            # 更新 services 中的缓存
+            services = ExecutionServices(
+                llm_client=services.llm_client,
+                tool_registry=services.tool_registry,
+                prompt_builder=services.prompt_builder,
+                context_service=services.context_service,
+                prompt_cache=prompt_cache,
+            )
+            logger.info(f"Prompt 缓存已构建 | task_id: {task.task_id}")
 
         # 初始化执行状态
         state = ExecutionState.initial(task.messages)
@@ -124,7 +150,7 @@ class AgentExecutor:
             # 3. 持久化assistant消息
             assistant_msg = state.messages[-1]  # 最后一条是assistant消息
             reasoning_content = response.reasoning_content if response.reasoning_content else None
-            await self._persist_message(callbacks, task.conversation_id, assistant_msg, reasoning_content)
+            await self._persist_message(callbacks, task.conversation_id, assistant_msg, reasoning_content, task.task_id)
 
             # 4. 发送LLM结束事件
             await self._emit(callbacks, CallbackEvent.LLM_END, task.task_id, response)
@@ -230,21 +256,14 @@ class AgentExecutor:
             callbacks=callbacks,
         )
 
-        # 构建系统prompt（传递 task_id，PromptBuilder 会从任务中读取资源引用）
-        current_query = messages[-1].content if messages else ""
-        system_prompt = await services.prompt_builder.build_system_prompt_async(
-            base_prompt=self._config.system_prompt,
-            current_query=current_query,
-            iteration=iteration,
-            user_id=None,
-            task_id=task_id,
-            conversation_id=conversation_id,
-            enable_memory=self._config.features.enable_memory,
-            memory_config=self._config.memory if self._config.features.enable_memory else None,
+        # 构建系统消息（使用多内容块，支持多级缓存）
+        system_message = services.prompt_builder.build_system_message_from_cache(
+            services.prompt_cache,
+            iteration
         )
 
         # 准备请求
-        llm_messages = [ChatMessage.system(system_prompt)] + messages
+        llm_messages = [system_message] + messages
         request = LLMRequest(
             model=self._config.llm_config.model,
             messages=llm_messages,
@@ -467,7 +486,7 @@ class AgentExecutor:
             )
 
             # 持久化tool消息
-            await self._persist_message(callbacks, conversation_id, tool_msg)
+            await self._persist_message(callbacks, conversation_id, tool_msg, task_id=task_id)
 
             return tool_msg, pending
 

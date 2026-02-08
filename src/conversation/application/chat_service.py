@@ -122,7 +122,7 @@ class ChatService:
             )
 
             # 2. 持久化用户消息
-            await self._persist_user_message(conversation_id, user_input)
+            await self._persist_user_message(conversation_id, user_input, task_id)
 
             # 3. 更新任务状态为运行中
             await self._update_task_status(task_id, TaskStatus.RUNNING)
@@ -158,9 +158,9 @@ class ChatService:
             # 8. 处理执行结果
             await self._handle_agent_result(task_id, conversation_id, result)
 
-            # 9. 如果任务完成，异步提取记忆
+            # 9. 如果任务完成，异步提取记忆（只提取当前任务的消息）
             if not result.needs_user_input:
-                asyncio.create_task(self._extract_memories(conversation_id))
+                asyncio.create_task(self._extract_memories(task_id, conversation_id))
 
         except Exception as e:
             logger.error(
@@ -340,6 +340,7 @@ class ChatService:
             self,
             conversation_id: str,
             user_input: str,
+            task_id: str | None = None,
     ) -> None:
         """持久化用户消息（只保存纯文本）
 
@@ -351,11 +352,13 @@ class ChatService:
         Args:
             conversation_id: 会话ID
             user_input: 用户输入的纯文本
+            task_id: 关联的任务ID
         """
         user_message = ChatMessage.user(user_input)
         await self._conversation_service.add_chat_message(
             conversation_id,
             user_message,
+            task_id=task_id,
         )
         logger.info(
             f"[编排器] 用户消息持久化成功 | "
@@ -501,13 +504,27 @@ class ChatService:
 
         return extractor if self._resource_service else None
 
-    async def _extract_memories(self, conversation_id: str) -> None:
-        """从对话中提取记忆（Task 5）"""
+    async def _extract_memories(self, task_id: str, conversation_id: str) -> None:
+        """从当前任务的对话中提取记忆
+
+        只提取当前任务相关的消息，而不是整个会话历史。
+        通过 task_id 精准筛选消息。
+        """
         try:
-            history = await self._conversation_service.load_history(conversation_id)
-            messages = [{"role": m.role, "content": m.content} for m in history]
-            await self._memory_service.retain(messages, conversation_id)
-            logger.info(f"记忆提取成功 | conversation_id: {conversation_id}")
+            # 1. 获取当前任务的消息
+            messages = await self._conversation_service.load_messages_by_task(task_id)
+
+            if not messages:
+                logger.info(f"当前任务无消息 | task_id: {task_id}")
+                return
+
+            # 2. 转换为记忆提取所需格式
+            message_dicts = [{"role": m.role, "content": m.content} for m in messages]
+
+            # 3. 提取记忆
+            await self._memory_service.retain(message_dicts, conversation_id)
+            logger.info(f"记忆提取成功 | task_id: {task_id}, message_count: {len(messages)}")
+
         except Exception as e:
             logger.warning(f"记忆提取失败: {e}")
 
