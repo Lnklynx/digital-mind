@@ -33,7 +33,7 @@ class ChatRequest(BaseModel):
     conversation_id: str = Field(..., description="会话的唯一标识")
     user_input: str = Field(..., description="用户本次发送的消息")
     agent_id: str | None = Field(default=None, description="Agent 配置 ID")
-    resource_ids: list[str] = Field(default_factory=list, description="本次消息引用的资源 ID 列表")
+    resource_ids: list[str] = Field(default_factory=list, description="引用的资源 ID 列表")
     stream: bool = Field(default=False, description="是否启用流式响应")
 
 
@@ -96,6 +96,7 @@ class ConversationListResponse(BaseModel):
 class VectorQueryRequest(BaseModel):
     where: dict[str, Any] = Field({}, description="Metadata filter for the query. Empty dict for no filter.")
     limit: int = Field(10, description="Maximum number of documents to return", ge=1, le=100)
+    collection_name: str | None = Field(default=None, description="集合名称，默认使用 'common'")
 
 
 class VectorQueryItem(BaseModel):

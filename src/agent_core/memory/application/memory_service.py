@@ -148,11 +148,11 @@ class MemoryApplicationService:
         return saved
 
     async def _get_relevant_memories(
-        self,
-        messages: list[dict],
-        user_id: str,
-        relevant_limit: int = 20,
-        important_limit: int = 10
+            self,
+            messages: list[dict],
+            user_id: str,
+            relevant_limit: int = 20,
+            important_limit: int = 10
     ) -> list[dict]:
         """智能选择历史记忆：向量检索相关 + 高重要性
 
@@ -371,19 +371,17 @@ class MemoryApplicationService:
 _memory_service: MemoryApplicationService | None = None
 
 
+# ToDo这里 和 vector_store整体很混乱需要好好梳理
 def get_memory_service() -> MemoryApplicationService:
     """获取记忆服务（模块级单例）"""
     global _memory_service
     if _memory_service is None:
         from src._infrastructure.config import get_settings
         from src._infrastructure.embedding.registry import EmbedderRegistry
-        from src._infrastructure.embedding.infrastructure.persistence.vector_store import get_vector_store
+        from src._infrastructure.embedding.infrastructure.persistence.vector_store import vector_store
         from src.agent_core.memory.infrastructure.adapters import KBEmbeddingAdapter
 
         settings = get_settings()
-        MEMORY_COLLECTION = "memory"
-
-        vector_store = get_vector_store(collection_name=MEMORY_COLLECTION)
         embedder = EmbedderRegistry.get(settings.embedding_model)
         adapter = KBEmbeddingAdapter(vector_store=vector_store, embedder=embedder)
 

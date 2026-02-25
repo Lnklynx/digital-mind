@@ -200,9 +200,13 @@ class KnowledgeBaseService:
         if not doc:
             return False
 
-        # 物理删除向量
-        if self.pipeline:
-            self.pipeline.cleanup(document_id)
+        # 物理删除向量（需要从所属 KB 推导 collection_name）
+        if self.pipeline and doc.kb_id:
+            kb = await self.kb_repo.get_by_id(doc.kb_id)
+            if kb:
+                config = EngineConfig.from_kb(kb)
+                collection_name = config.collection_name or f"kb_{kb.kb_id}"
+                self.pipeline.cleanup(document_id, collection_name)
 
         # 逻辑删除 Chunks 和 Document
         await self.doc_repo.soft_delete_chunks(doc.document_id)

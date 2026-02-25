@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import List
 
-from src._infrastructure.embedding.infrastructure.persistence.vector_store import get_vector_store
+from src._infrastructure.embedding.infrastructure.persistence.vector_store import vector_store
 from src._infrastructure.embedding.registry import EmbedderRegistry
 from src._shared.utils.logger import get_logger
 from ..persistence.models import KnowledgeBase
@@ -15,7 +15,7 @@ class KnowledgeRetrievalService:
     """知识库检索服务"""
 
     def __init__(self):
-        self.vector_store = get_vector_store()
+        self.vector_store = vector_store
 
     async def search(
             self,

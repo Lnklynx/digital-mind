@@ -4,7 +4,7 @@ from typing import List, Dict, Any
 from dataclasses import dataclass
 from uuid import uuid4
 
-from src._infrastructure.embedding.infrastructure.persistence.vector_store import get_vector_store
+from src._infrastructure.embedding.infrastructure.persistence.vector_store import vector_store
 from ...domain.types import KBEngineContext
 from src._shared.utils.logger import get_logger
 
@@ -25,7 +25,7 @@ class IngestionPipeline:
     """知识库数据摄入管道"""
 
     def __init__(self):
-        self.vector_store = get_vector_store()
+        self.vector_store = vector_store
 
     def run(
             self,
@@ -111,10 +111,10 @@ class IngestionPipeline:
 
         return processed_chunks
 
-    def cleanup(self, document_id: str):
+    def cleanup(self, document_id: str, collection_name: str):
         """清理文档的向量数据"""
         logger.info(f"[IngestionPipeline] Cleaning up vectors for doc={document_id}")
-        self.vector_store.delete_by_document_id(document_id)
+        self.vector_store.delete_by_document_id(document_id, collection_name=collection_name)
 
 
 # 全局唯一实例

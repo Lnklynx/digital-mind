@@ -11,7 +11,7 @@ from src._interfaces.api.schemas.request import (
     VectorCollectionListResponse,
 )
 from src._shared.kernel.responses import success_response
-from ..._infrastructure.embedding.infrastructure.persistence.vector_store import vector_store
+from ..._infrastructure.embedding.infrastructure.persistence.vector_store import VectorStore, vector_store
 
 router = APIRouter()
 
@@ -37,12 +37,13 @@ def add_vectors(
                 detail="metadatas 的长度必须与 ids 一致"
             )
 
+        collection_name = request.collection_name or VectorStore.DEFAULT_COLLECTION_NAME
         vector_store.add_documents(
             ids=request.ids,
             embeddings=request.embeddings,
             documents=request.documents,
             metadatas=request.metadatas,
-            collection_name="common",
+            collection_name=collection_name,
         )
         return success_response(
             message=f"成功添加 {ids_len} 个向量到集合'"
@@ -78,7 +79,7 @@ def update_vectors(
                 detail="metadatas 的长度必须与 ids 一致"
             )
 
-        collection_name = request.collection_name or vector_store.DEFAULT_COLLECTION_NAME
+        collection_name = request.collection_name or VectorStore.DEFAULT_COLLECTION_NAME
         vector_store.update_documents(
             ids=request.ids,
             embeddings=request.embeddings,
@@ -101,7 +102,7 @@ def delete_vectors(
 ):
     """删除向量库中的向量数据"""
     try:
-        collection_name = request.collection_name or vector_store.DEFAULT_COLLECTION_NAME
+        collection_name = request.collection_name or VectorStore.DEFAULT_COLLECTION_NAME
 
         if request.ids:
             # 按 ID 列表删除
@@ -132,11 +133,10 @@ def search_vectors(
 ):
     """向量检索"""
     try:
-        collection_name = request.collection_name or vector_store.DEFAULT_COLLECTION_NAME
-        vector_store._ensure_collection(collection_name)
-
+        collection_name = request.collection_name or VectorStore.DEFAULT_COLLECTION_NAME
         results = vector_store.search(
             query_embedding=request.query_embedding,
+            collection_name=collection_name,
             top_k=request.top_k,
             where=request.where,
         )
@@ -167,7 +167,9 @@ def search_vectors(
 def query_vectors(request: VectorQueryRequest, ):
     """按元数据查询向量库"""
     try:
+        collection_name = request.collection_name or VectorStore.DEFAULT_COLLECTION_NAME
         results = vector_store.search_by_metadata(
+            collection_name=collection_name,
             where=request.where if request.where else None,
             top_k=request.limit,
         )
