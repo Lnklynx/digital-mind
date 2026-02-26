@@ -225,17 +225,6 @@ This tool uses Tavily API which costs 1-2 API credits per search."""
         self.provider = TavilyProvider()
         self.cache = SimpleCache(ttl=3600)  # 1 小时缓存
 
-    def _format_unavailable_message(self) -> str:
-        """格式化不可用消息"""
-        return (
-            "Tavily 搜索不可用: 未配置 TAVILY_API_KEY\n\n"
-            "请设置环境变量: export TAVILY_API_KEY='your-api-key'\n"
-            "或使用其他搜索工具：\n"
-            "- search_web: 传统搜索\n"
-            "- search_exa: 神经搜索\n"
-            "- search_you: 统一搜索"
-        )
-
     def _format_error_message(self, error: Exception) -> str:
         """格式化错误消息"""
         return (
@@ -257,20 +246,12 @@ This tool uses Tavily API which costs 1-2 API credits per search."""
         if not query.strip():
             return ToolResult(output="错误: 搜索关键词不能为空")
 
-        # 2. 可用性检查
-        if not self.provider.is_available():
-            return ToolResult(output=self._format_unavailable_message())
-
-        # 3. 参数验证
+        # 2. 参数验证
         max_results = min(max(1, max_results), 20)
-        try:
-            depth = SearchDepth(search_depth)
-        except ValueError:
-            depth = SearchDepth.BASIC
-
+        depth = SearchDepth(search_depth)
         logger.info(f"[TavilySearchTool] 开始搜索: query='{query}', depth={depth.value}")
 
-        # 4. 缓存检查
+        # 3. 缓存检查
         if use_cache:
             cached = self.cache.get(
                 query, max_results,
@@ -282,7 +263,7 @@ This tool uses Tavily API which costs 1-2 API credits per search."""
                 logger.info(f"[TavilySearchTool] 使用缓存结果")
                 return ToolResult(output=self._format_response(cached))
 
-        # 5. 执行搜索
+        # 4. 执行搜索
         try:
             response = await self.provider.search(
                 query=query,

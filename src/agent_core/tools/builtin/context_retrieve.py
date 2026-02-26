@@ -2,20 +2,13 @@
 ContextRetrieveTool - 外部上下文检索工具
 用于检索存储在 Warm Context 中的大型内容（工具输出、附件、网页源码等）
 """
-from typing import TYPE_CHECKING
 from src.agent_core.tools.core.tool import Tool
 from src.agent_core.tools.context import ToolResult
 from src.agent_core.context.types import WarmContent
 
-if TYPE_CHECKING:
-    from src.agent_core.context import ContextService
-
 
 class ContextRetrieveTool(Tool):
-    """上下文检索工具
-
-    通过依赖注入获取ContextService引用，避免直接持有会话数据。
-    """
+    """上下文检索工具，直接引用全局 context_service 单例"""
 
     name = "retrieve_context"
     description = """Retrieve large content stored in external context (tool outputs, attachments, web page source, etc.).
@@ -82,12 +75,8 @@ Usage examples:
         "required": ["action"]
     }
 
-    def __init__(self, context_service: "ContextService"):
-        """初始化工具
-
-        Args:
-            context_service: 上下文服务（依赖注入）
-        """
+    def __init__(self):
+        from src.agent_core.context.application import context_service
         self._context_service = context_service
 
     async def execute(self, _conversation_id: str = None, **kwargs) -> str | ToolResult:
@@ -103,7 +92,7 @@ Usage examples:
             if not ref_id:
                 return ToolResult(output=f"错误: {action} 操作必须提供 ref_id 参数")
 
-            wc = await self._context_service.resolve_ref(_conversation_id, ref_id)
+            wc = await self._context_service.retrieve(_conversation_id, ref_id)
             if wc is None:
                 return ToolResult(output=f"错误: 引用 ID [{ref_id}] 不存在或已过期")
 
@@ -127,7 +116,7 @@ Usage examples:
             return ToolResult(output=f"执行异常: {str(e)}")
 
     async def _do_list(self, uid: str) -> ToolResult:
-        refs = await self._context_service.list_refs(uid)
+        refs = await self._context_service.list_stored(uid)
         if not refs:
             return ToolResult(output="当前无外部引用内容。")
 

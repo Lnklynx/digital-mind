@@ -130,15 +130,6 @@ TOOL_NAME_MAP = {
     "generate_image": ImageGenerationTool,
 }
 
-def get_builtin_tool(tool_name: str, ):
-    """根据名称获取内置工具实例"""
-    tool_class = TOOL_NAME_MAP.get(tool_name)
-    if not tool_class:
-        return None
-
-    return tool_class()
-
-
 __all__ = [
     "AskUserTool",
     "ContextRetrieveTool",
@@ -167,5 +158,4 @@ __all__ = [
     "CONTEXT_TOOLS",
     "IMAGE_TOOLS",
     "TOOL_NAME_MAP",
-    "get_builtin_tool",
 ]

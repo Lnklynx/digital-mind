@@ -2,8 +2,9 @@
 
 工具定义是全局的，agent 只需要 enabled_tools: list[str] 来选择使用哪些工具。
 """
-from src.agent_core.tools.core.tool import Tool
 from src._shared.utils.logger import get_logger
+from src.agent_core.tools.builtin import BUILTIN_TOOLS
+from src.agent_core.tools.core.tool import Tool
 
 logger = get_logger(__name__)
 
@@ -20,6 +21,9 @@ class ToolRegistry:
     def __init__(self):
         """初始化工具注册表"""
         self._tools: dict[str, Tool] = {}
+        for tool_cls in BUILTIN_TOOLS:
+            tool = tool_cls()
+            self._tools[tool.name] = tool
 
     def register(self, tool: Tool) -> None:
         """注册工具
@@ -126,48 +130,4 @@ class ToolRegistry:
 
 
 # 全局单例
-_tool_registry: ToolRegistry | None = None
-
-
-def get_tool_registry() -> ToolRegistry:
-    """获取全局工具注册表单例
-
-    Returns:
-        ToolRegistry 实例
-    """
-    global _tool_registry
-    if _tool_registry is None:
-        _tool_registry = ToolRegistry()
-    return _tool_registry
-
-
-def init_tool_registry() -> ToolRegistry:
-    """初始化全局工具注册表（用于应用启动）
-
-    Returns:
-        ToolRegistry 实例
-    """
-    global _tool_registry
-    _tool_registry = ToolRegistry()
-    return _tool_registry
-
-
-def register_builtin_tools(registry: ToolRegistry | None = None) -> None:
-    """注册所有内置工具到注册表
-
-    Args:
-        registry: 工具注册表，如果为 None 则使用全局单例
-    """
-    from src.agent_core.tools.builtin import TOOL_NAME_MAP, get_builtin_tool
-
-    registry = registry or get_tool_registry()
-
-    for tool_name in TOOL_NAME_MAP.keys():
-        try:
-            tool = get_builtin_tool(tool_name)
-            if tool:
-                registry.register(tool)
-        except Exception as e:
-            logger.error(f"注册内置工具失败: {tool_name} | error: {e}", exc_info=True)
-
-    logger.info(f"内置工具注册完成 | tool_count: {len(registry)}")
+tool_registry = ToolRegistry()
