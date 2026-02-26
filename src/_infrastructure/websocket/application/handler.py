@@ -9,6 +9,7 @@ from src._infrastructure.websocket.application.protocols import (
     build_error_message,
 )
 from src._infrastructure.websocket.infrastructure.ws_manager import ws_manager
+from src._interfaces.api.schemas import ChatRequest
 from src._shared.utils.logger import get_logger
 from src.conversation.application.chat_service import chat_service
 
@@ -34,7 +35,6 @@ class WebSocketHandler:
     def __init__(
             self):
         self._ws_manager = ws_manager
-        self._chat_service = chat_service
 
     # ========== 连接生命周期 ==========
 
@@ -91,10 +91,10 @@ class WebSocketHandler:
 
         # 路由到对应处理器
         try:
-            if msg_type == ClientMessageType.SUBSCRIBE.value:
-                await self._handle_subscribe(connection_id, payload)
-            elif msg_type == ClientMessageType.PING.value:
+            if msg_type == ClientMessageType.PING.value:
                 await self._handle_ping(connection_id)
+            elif msg_type == ClientMessageType.SUBSCRIBE.value:
+                await self._handle_subscribe(connection_id, payload)
             elif msg_type == ClientMessageType.CHAT_SEND.value:
                 await self._handle_chat_send(connection_id, payload)
             elif msg_type == ClientMessageType.CHAT_RESUME.value:
@@ -149,18 +149,8 @@ class WebSocketHandler:
 
     async def _handle_chat_send(self, connection_id: str, payload: dict) -> None:
         """处理发送聊天消息"""
-        if not self._chat_service:
-            await self._send_error(
-                connection_id,
-                ErrorCode.INTERNAL_ERROR,
-                "Chat service not available",
-                ref_type=ClientMessageType.CHAT_SEND.value
-            )
-            return
-
         conversation_id = payload.get("conversation_id")
         message = payload.get("message")
-
         if not conversation_id or not message:
             await self._send_error(
                 connection_id,
@@ -181,9 +171,6 @@ class WebSocketHandler:
             )
             return
 
-        # 构建ChatRequest并执行
-        from src._interfaces.api.schemas.request import ChatRequest
-
         request_data: dict = {
             "conversation_id": conversation_id,
             "user_input": message,
@@ -195,7 +182,7 @@ class WebSocketHandler:
         chat_request = ChatRequest(**request_data)
 
         try:
-            task_id = await self._chat_service.chat(chat_request)
+            task_id = await chat_service.chat(chat_request)
             logger.info(f"聊天任务已创建 | conn_id: {connection_id}, task_id: {task_id}")
         except Exception as e:
             logger.error(f"创建聊天任务失败 | conn_id: {connection_id}, error: {e}")
@@ -208,15 +195,6 @@ class WebSocketHandler:
 
     async def _handle_chat_resume(self, connection_id: str, payload: dict) -> None:
         """处理恢复聊天任务"""
-        if not self._chat_service:
-            await self._send_error(
-                connection_id,
-                ErrorCode.INTERNAL_ERROR,
-                "Chat service not available",
-                ref_type=ClientMessageType.CHAT_RESUME.value
-            )
-            return
-
         conversation_id = payload.get("conversation_id")
         message = payload.get("message")
         resource_ids = payload.get("resource_ids", [])  # 支持附带资源
@@ -242,7 +220,7 @@ class WebSocketHandler:
             return
 
         try:
-            waiting_task = await self._chat_service._task_service.get_waiting_task(conversation_id)
+            waiting_task = await chat_service._task_service.get_waiting_task(conversation_id)
             if not waiting_task:
                 await self._send_error(
                     connection_id,
@@ -253,7 +231,7 @@ class WebSocketHandler:
                 return
 
             task_id = waiting_task.task_id
-            await self._chat_service.resume_task(
+            await chat_service.resume_task(
                 task_id=task_id,
                 user_input=message,
                 resource_ids=resource_ids if resource_ids else None,

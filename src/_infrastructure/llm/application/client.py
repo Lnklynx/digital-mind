@@ -96,12 +96,5 @@ class ModelClient:
             logger.info(f"[Model Metrics] {model} | {method} | {status}")
 
 
+# 全局唯一实例
 model_client = ModelClient()
-
-# 全局唯一示例
-def get_model_client() -> ModelClient:
-    """获取全局 ModelClient 实例"""
-    global model_client
-    if model_client is None:
-        model_client = ModelClient()
-    return model_client

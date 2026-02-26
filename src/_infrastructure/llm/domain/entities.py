@@ -32,7 +32,7 @@ class LLMConfig(SQLModelBase, table=True):
 
     name: str = Field(unique=True, index=True, description="配置名称，调用时使用")
     provider: str = Field(index=True, description="平台/供应商：openai, qwen, ollama等")
-    model: str = Field(description="模型名称：gpt-4o, qwen-turbo等")
+    model: str = Field(description="模型名称：gpt-4o, qwen3.5-plus等")
     category: str = Field(default=ModelCategory.TEXT, index=True, description="模型分类")
 
     api_key: Optional[str] = Field(default=None, description="API密钥")

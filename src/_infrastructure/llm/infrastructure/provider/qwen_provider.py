@@ -21,7 +21,7 @@ class QwenLLM(BaseLLM):
     def __init__(
             self,
             api_key: str,
-            model: str = "qwen-turbo",
+            model: str = "qwen3.5-plus",
             use_http: bool = False,
             base_url: str | None = None,
             cache_config: dict | None = None,
@@ -242,6 +242,9 @@ class QwenLLM(BaseLLM):
             if "choices" in output and output["choices"]:
                 message = output["choices"][0].get("message", {})
                 content = message.get("content", "")
+                # ToDo 多模态模型返回content为数组
+                if self.model == 'qwen3.5-plus' and content:
+                    content = content[0].get("text", "")
                 reasoning_content = message.get("reasoning_content", "") or None  # 获取思考内容，转换为 None 如果为空
 
                 if "tool_calls" in message:

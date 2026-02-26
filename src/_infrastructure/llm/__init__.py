@@ -12,7 +12,7 @@ Usage:
     model_client = get_model_client(storage=storage_instance)
 
     # LLM 对话
-    response = await model_client.invoke(LLMRequest(model="qwen-turbo", messages=[ChatMessage.user("你好")]))
+    response = await model_client.invoke(LLMRequest(model="qwen3.5-plus", messages=[ChatMessage.user("你好")]))
 
     # LLM 流式对话
     async for chunk in model_client.stream(LLMRequest(model="gpt-4o", messages=[ChatMessage.user("讲个故事")])):
@@ -22,13 +22,14 @@ Usage:
     response = await model_client.invoke(ASRRequest(model="paraformer-8k-v2", audio_data=audio_bytes))
 """
 
-from .application.client import ModelClient
+from .application.client import ModelClient, model_client
 from .domain.base import BaseProvider, BaseLLM, BaseASR, LLMResponse, ModelResponse
 from .domain.requests import LLMRequest, ASRRequest, VisionRequest, ModelRequest
 from .domain.messages import ChatMessage, ToolCall
 
 __all__ = [
     "ModelClient",
+    "model_client",
     "BaseProvider",
     "BaseLLM",
     "BaseASR",

@@ -11,9 +11,9 @@ RunType = Literal["chain", "llm", "tool", "retriever", "embedding"]
 
 
 def traceable(
-    name: str | None = None,
-    run_type: RunType = "chain",
-    metadata: dict | None = None,
+        name: str | None = None,
+        run_type: RunType = "chain",
+        metadata: dict | None = None,
 ):
     """条件性追踪装饰器
 
@@ -29,6 +29,7 @@ def traceable(
         async def execute(self, task):
             ...
     """
+
     def decorator(func: Callable[P, T]) -> Callable[P, T]:
         if not is_tracing_enabled():
             return func

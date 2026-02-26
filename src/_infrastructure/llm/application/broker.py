@@ -144,9 +144,9 @@ class ModelBroker:
             cls = self._vision_providers.get(provider_name)
         elif category == ModelCategory.MULTIMODAL:
             # 多模态模型优先使用视觉 provider
-            cls = self._vision_providers.get(provider_name)
-            if not cls:
-                cls = self._providers.get(provider_name)
+            # cls = self._vision_providers.get(provider_name)
+            # if not cls:
+            cls = self._providers.get(provider_name)
         elif category == ModelCategory.IMAGEGEN:
             cls = self._imagegen_providers.get(provider_name)
         else:
