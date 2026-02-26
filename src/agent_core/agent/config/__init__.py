@@ -11,7 +11,6 @@ from src.agent_core.agent.config.schema import (
     AgentContextConfig,
     AgentFeatureConfig,
     AgentLLMConfig,
-    AgentMemoryConfig,
     AgentUIConfig,
 )
 from src.agent_core.agent.config.validator import AgentConfigValidator
@@ -20,7 +19,6 @@ __all__ = [
     "AgentConfig",
     "AgentLLMConfig",
     "AgentContextConfig",
-    "AgentMemoryConfig",
     "AgentFeatureConfig",
     "AgentUIConfig",
     "AgentConfigValidator",

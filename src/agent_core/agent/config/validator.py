@@ -25,9 +25,6 @@ class AgentConfigValidator:
         # 验证上下文配置
         AgentConfigValidator._validate_context_config(config)
 
-        # 验证记忆配置
-        AgentConfigValidator._validate_memory_config(config)
-
         # 验证工具配置
         AgentConfigValidator._validate_tool_config(config)
 
@@ -60,23 +57,6 @@ class AgentConfigValidator:
         # 验证max_hot_tokens合理性
         if ctx.max_hot_tokens < 10000:
             raise ValidationError("max_hot_tokens不能小于10000")
-
-    @staticmethod
-    def _validate_memory_config(config: AgentConfig) -> None:
-        """验证记忆配置"""
-        mem = config.memory
-
-        # 验证retriever_weights
-        if mem.retriever_weights:
-            for key, weight in mem.retriever_weights.items():
-                if weight < 0 or weight > 1:
-                    raise ValidationError(
-                        f"retriever_weights中的权重必须在0-1之间: {key}={weight}"
-                    )
-
-        # 验证top_k
-        if mem.top_k < 1:
-            raise ValidationError("top_k不能小于1")
 
     @staticmethod
     def _validate_tool_config(config: AgentConfig) -> None:

@@ -4,7 +4,6 @@
 - 基础信息
 - LLM配置
 - 上下文配置
-- 记忆配置
 - 功能配置
 - 工具配置
 - 执行配置
@@ -26,7 +25,7 @@ class AgentLLMConfig(BaseModel):
 class AgentContextConfig(BaseModel):
     """上下文配置"""
     model: str = Field(
-        default="qwen-turbo",
+        default="qwen3.5-plus",
         description="上下文处理模型（用于工具结果压缩等）"
     )
     split_threshold: int = Field(
@@ -50,34 +49,6 @@ class AgentContextConfig(BaseModel):
     enable_compression: bool = Field(
         default=True,
         description="是否启用上下文压缩"
-    )
-
-
-class AgentMemoryConfig(BaseModel):
-    """记忆配置"""
-    model: str = Field(
-        default="qwen-turbo",
-        description="记忆处理模型（用于记忆提取、反思等）"
-    )
-    retriever_weights: dict[str, float] = Field(
-        default_factory=lambda: {
-            "vector": 1.0,
-            "keyword": 0.8,
-            "entity": 0.6
-        },
-        description="检索器权重配置"
-    )
-    top_k: int = Field(
-        default=5,
-        description="检索记忆数量",
-        ge=1,
-        le=20
-    )
-    confidence_threshold: float = Field(
-        default=0.5,
-        description="记忆置信度阈值",
-        ge=0.0,
-        le=1.0
     )
 
 
@@ -130,12 +101,6 @@ class AgentConfig(BaseModel):
     context: AgentContextConfig = Field(
         default_factory=AgentContextConfig,
         description="上下文管理配置"
-    )
-
-    # 记忆配置
-    memory: AgentMemoryConfig = Field(
-        default_factory=AgentMemoryConfig,
-        description="记忆系统配置"
     )
 
     # 功能配置
@@ -205,10 +170,6 @@ class AgentConfig(BaseModel):
             # 上下文配置
             if "context" in extended_config:
                 config_data["context"] = AgentContextConfig(**extended_config["context"])
-
-            # 记忆配置
-            if "memory" in extended_config:
-                config_data["memory"] = AgentMemoryConfig(**extended_config["memory"])
 
             # 功能配置
             if "features" in extended_config:

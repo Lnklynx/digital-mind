@@ -4,13 +4,10 @@
 """
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING
 
+from src._shared.domain import ChatMessage
 from src._shared.utils.logger import get_logger
 from src.agent_core.memory.domain.memory import Memory
-
-if TYPE_CHECKING:
-    from src.agent_core.agent.config.schema import AgentMemoryConfig
 
 logger = get_logger(__name__)
 
@@ -87,19 +84,19 @@ class PromptBuilder:
             self,
             query: str,
             user_id: str,
-            memory_config: "AgentMemoryConfig",
     ) -> str:
-        """注入记忆上下文（兼容旧代码）
+        """注入记忆上下文
 
         Args:
             query: 查询文本
             user_id: 用户ID
-            memory_config: 记忆配置
 
         Returns:
             记忆上下文文本
         """
         try:
+
+            # ToDo 检索记忆的时候仅仅在任务开始时，根据用户输入时检索记忆是否合理，很多场景下可能无法检索到
             # 使用全局记忆服务
             from src.agent_core.memory.application.memory_service import (
                 get_memory_service,
@@ -107,24 +104,14 @@ class PromptBuilder:
 
             memory_service = get_memory_service()
 
-            # 使用配置中的 top_k
-            top_k = memory_config.top_k if memory_config else 5
-
             memories = await memory_service.recall(
                 query=query,
                 user_id=user_id,
-                top_k=top_k,
             )
 
             if not memories:
                 return ""
-
-            # 使用配置中的置信度阈值过滤
-            confidence_threshold = (
-                memory_config.confidence_threshold if memory_config else 0.5
-            )
-
-            return self._format_memories(memories, confidence_threshold)
+            return self._format_memories(memories)
 
         except Exception as e:
             logger.error(f"记忆注入失败: {e}")
@@ -162,18 +149,17 @@ class PromptBuilder:
                         f"\n### {idx}. {ref.filename} ({ref.size:,} characters)"
                     )
                     parts.append(
-                        f"**Note**: Use `read_resource(resource_id='{ref.resource_id}')` "
+                        f"**Note**: Use Tool `read_resource(resource_id='{ref.resource_id}')` "
                         "to access content"
                     )
 
         return "\n".join(parts)
 
-    def _format_memories(self, memories: list[Memory], confidence_threshold: float, ) -> str:
+    def _format_memories(self, memories: list[Memory]) -> str:
         """格式化记忆列表
 
         Args:
             memories: 记忆列表
-            confidence_threshold: 置信度阈值
 
         Returns:
             格式化后的记忆文本
@@ -181,8 +167,7 @@ class PromptBuilder:
         lines = []
         for mem in memories:
             confidence = getattr(mem.confidence, "value", 0.0)
-            if confidence >= confidence_threshold:
-                lines.append(f"- {mem.content} (confidence: {confidence:.2f})")
+            lines.append(f"- {mem.content} (confidence: {confidence:.2f})")
 
         return "\n".join(lines)
 
@@ -231,7 +216,6 @@ class PromptBuilder:
             task_id: str | None = None,
             user_id: str | None = None,
             enable_memory: bool = True,
-            memory_config: "AgentMemoryConfig | None" = None,
     ) -> TaskPromptCache:
         """构建任务级别的 Prompt 缓存（只调用一次）
 
@@ -247,8 +231,7 @@ class PromptBuilder:
             current_query: 当前查询（用于记忆检索）
             task_id: 任务ID
             user_id: 用户ID（用于记忆检索）
-            enable_memory: 是否启用记忆
-            memory_config: 记忆配置
+            enable_memory: 是否启用记忆注入
 
         Returns:
             TaskPromptCache 缓存对象
@@ -259,17 +242,15 @@ class PromptBuilder:
         # 2. 运行时上下文（动态）
         runtime_context = self._build_runtime_context()
 
-        # 3. 构建任务上下文（不含 iteration）
+        # 3. 构建任务上下文
         task_context = None
         if task_id:
             task_context = await self._build_task_context_static_from_service(task_id)
 
         # 4. 检索记忆
         memory_context = None
-        if enable_memory and memory_config and user_id:
-            memory_context = await self._inject_memory(
-                current_query, user_id, memory_config
-            )
+        if enable_memory and user_id:
+            memory_context = await self._inject_memory(current_query, user_id)
 
         return TaskPromptCache(
             task_id=task_id or "",
@@ -313,11 +294,7 @@ class PromptBuilder:
 
         return "\n".join(parts)
 
-    def build_system_message_from_cache(
-        self,
-        cache: TaskPromptCache,
-        iteration: int
-    ) -> "ChatMessage":
+    def build_system_message_from_cache(self, cache: TaskPromptCache, iteration: int) -> "ChatMessage":
         """从缓存构建系统消息（多内容块，支持多级缓存）
 
         使用多内容块格式，构建两层结构：
@@ -389,16 +366,4 @@ class PromptBuilder:
 
 
 # 全局单例
-_prompt_builder: PromptBuilder | None = None
-
-
-def get_prompt_builder() -> PromptBuilder:
-    """获取全局 PromptBuilder 单例
-
-    Returns:
-        PromptBuilder 实例
-    """
-    global _prompt_builder
-    if _prompt_builder is None:
-        _prompt_builder = PromptBuilder()
-    return _prompt_builder
+prompt_builder = PromptBuilder()

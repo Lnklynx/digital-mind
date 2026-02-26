@@ -8,14 +8,13 @@ from typing import Protocol, TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from src._shared.domain import ChatMessage
-    from src.agent_core.agent.infrastructure.prompt_builder import (
-        PromptBuilder,
-        TaskPromptCache,
-    )
+    from src.agent_core.agent.infrastructure.prompt_builder import PromptBuilder
     from src.agent_core.context.application.context_service import ContextService
     from src._infrastructure.llm import LLMResponse, ModelClient
     from src.agent_core.tools.core.registry import ToolRegistry
     from src._infrastructure.event.domain import BrowserFrameData
+    from src.conversation.application.task_service import TaskApplicationService
+    from src.conversation.application import ConversationService
 
 
 class CallbackEvent(str, Enum):
@@ -30,21 +29,37 @@ class CallbackEvent(str, Enum):
     TOOL_END = "tool_end"
     MESSAGE_PERSIST = "message_persist"
     USAGE_RECORD = "usage_record"
-    CHECK_CANCELLATION = "check_cancellation"
     USER_INPUT_REQUESTED = "user_input_requested"
 
 
 @dataclass
 class ExecutionServices:
-    """执行所需的所有服务
-
-    封装 AgentExecutor 执行所需的所有依赖服务。
-    """
+    """执行所需的所有依赖服务（唯一的服务容器）"""
     llm_client: "ModelClient"
     tool_registry: "ToolRegistry"
     prompt_builder: "PromptBuilder"
     context_service: "ContextService"
-    prompt_cache: "TaskPromptCache | None" = None  # 任务级别的 Prompt 缓存
+    task_service: "TaskApplicationService"
+    conversation_service: "ConversationService"
+
+    @classmethod
+    def from_globals(cls) -> "ExecutionServices":
+        """从全局单例创建 ExecutionServices"""
+        from src._infrastructure.llm import model_client
+        from src.agent_core.tools.core import tool_registry
+        from src.agent_core.agent.infrastructure.prompt_builder import prompt_builder
+        from src.agent_core.context.application import context_service
+        from src.conversation.application.task_service import task_application_service
+        from src.conversation import convo_service
+
+        return cls(
+            llm_client=model_client,
+            tool_registry=tool_registry,
+            prompt_builder=prompt_builder,
+            context_service=context_service,
+            task_service=task_application_service,
+            conversation_service=convo_service,
+        )
 
 
 class ExecutionCallbacks(Protocol):
@@ -109,10 +124,6 @@ class ExecutionCallbacks(Protocol):
             iteration: int,
     ) -> None:
         """使用统计记录"""
-        ...
-
-    async def on_check_cancellation(self, task_id: str) -> bool:
-        """检查任务是否被取消"""
         ...
 
     async def on_user_input_requested(

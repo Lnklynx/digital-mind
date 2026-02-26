@@ -1,6 +1,6 @@
-"""Agent核心类 - 重构版
+"""Agent核心类
 
-Agent 只持有配置，服务通过 AgentServices 传入。
+Agent 只持有配置，服务通过 ExecutionServices 传入。
 """
 from typing import TYPE_CHECKING
 
@@ -23,9 +23,8 @@ from src._shared.utils.logger import get_logger
 from src.agent_core.agent.config.schema import AgentConfig
 from src.agent_core.agent.domain.result import AgentResult
 from src.agent_core.agent.domain.task import AgentTask
-from src.agent_core.agent.domain.services import AgentServices
 from src.agent_core.agent.infrastructure.executor import AgentExecutor
-from src.agent_core.agent.infrastructure.protocols import ExecutionCallbacks
+from src.agent_core.agent.infrastructure.protocols import ExecutionCallbacks, ExecutionServices
 from src.usage.application.usage_service import usage_service
 
 if TYPE_CHECKING:
@@ -43,10 +42,6 @@ class Agent:
     3. 委托核心执行逻辑给AgentExecutor
 
     核心执行逻辑已提取到AgentExecutor领域服务。
-
-    设计原则：
-    - Agent 只持有配置，服务通过 AgentServices 传入
-    - 记忆是用户级别的数据，使用全局单例服务
     """
 
     def __init__(self, config: AgentConfig):
@@ -57,9 +52,9 @@ class Agent:
         """
         self._config = config
         self._current_conversation_id: str | None = None
-        self._services: AgentServices | None = None
+        self._services: ExecutionServices | None = None
 
-        # 创建执行器（只传递配置）
+        # 创建执行器
         self._executor = AgentExecutor(config=config)
 
         logger.info(f"Agent初始化完成: {config.agent_id}")
@@ -68,12 +63,12 @@ class Agent:
     def config(self) -> AgentConfig:
         return self._config
 
-    async def run(self, task: AgentTask, services: AgentServices) -> AgentResult:
+    async def run(self, task: AgentTask, services: ExecutionServices) -> AgentResult:
         """执行任务 - 委托给AgentExecutor
 
         Args:
             task: Agent任务
-            services: Agent 服务集合
+            services: 执行所需的服务
 
         Returns:
             执行结果
@@ -84,16 +79,13 @@ class Agent:
         self._current_conversation_id = task.conversation_id
         self._services = services
 
-        # 转换为 ExecutionServices
-        execution_services = services.to_execution_services()
-
         # 创建回调实现
         callbacks = self._create_callbacks()
 
         # 委托给执行器
         result = await self._executor.execute(
             task=task,
-            services=execution_services,
+            services=services,
             callbacks=callbacks,
         )
 
@@ -130,11 +122,11 @@ class Agent:
                     await agent._emit_final_event(task_id, response.content)
 
             async def on_tool_start(
-                self,
-                task_id: str,
-                tool_name: str,
-                tool_call_id: str,
-                args: dict
+                    self,
+                    task_id: str,
+                    tool_name: str,
+                    tool_call_id: str,
+                    args: dict
             ) -> None:
                 await agent._emit_event(
                     task_id,
@@ -151,13 +143,13 @@ class Agent:
                 )
 
             async def on_tool_end(
-                self,
-                task_id: str,
-                tool_name: str,
-                tool_call_id: str,
-                args: dict,
-                output: str,
-                browser_frame=None
+                    self,
+                    task_id: str,
+                    tool_name: str,
+                    tool_call_id: str,
+                    args: dict,
+                    output: str,
+                    browser_frame=None
             ) -> None:
                 await agent._emit_event(
                     task_id,
@@ -176,11 +168,11 @@ class Agent:
                 )
 
             async def on_message_persist(
-                self,
-                conversation_id: str,
-                message: ChatMessage,
-                reasoning_content: str | None = None,
-                task_id: str | None = None,
+                    self,
+                    conversation_id: str,
+                    message: ChatMessage,
+                    reasoning_content: str | None = None,
+                    task_id: str | None = None,
             ) -> None:
                 if not conversation_id or not agent._services:
                     return
@@ -197,12 +189,12 @@ class Agent:
                     logger.error(f"持久化消息失败 | error: {e}", exc_info=True)
 
             async def on_usage_record(
-                self,
-                conversation_id: str,
-                model: str,
-                usage: dict,
-                task_id: str,
-                iteration: int,
+                    self,
+                    conversation_id: str,
+                    model: str,
+                    usage: dict,
+                    task_id: str,
+                    iteration: int,
             ) -> None:
                 try:
                     await usage_service.record(
@@ -215,27 +207,13 @@ class Agent:
                 except Exception as e:
                     logger.error(f"记录使用统计失败 | error: {e}", exc_info=True)
 
-            async def on_check_cancellation(self, task_id: str) -> bool:
-                """检查任务是否被取消"""
-                try:
-                    from src.conversation.application.task_service import (
-                        task_application_service,
-                    )
-                    from src.conversation.domain import TaskStatus
-
-                    task = await task_application_service.get_task(task_id)
-                    return task.status == TaskStatus.CANCELLED if task else False
-                except Exception as e:
-                    logger.error(f"检查取消状态失败 | error: {e}", exc_info=True)
-                    return False
-
             async def on_user_input_requested(
-                self,
-                task_id: str,
-                conversation_id: str,
-                question: str,
-                tool_call_id: str,
-                timeout: int,
+                    self,
+                    task_id: str,
+                    conversation_id: str,
+                    question: str,
+                    tool_call_id: str,
+                    timeout: int,
             ) -> None:
                 """请求用户输入"""
                 await agent._emit_event(

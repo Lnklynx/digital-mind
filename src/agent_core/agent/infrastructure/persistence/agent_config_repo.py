@@ -18,7 +18,7 @@ logger = get_logger(__name__)
 
 
 class AgentConfigRepositoryImpl(AgentConfigRepository):
-    """Agent配置仓储实现 - SQLAlchemy/PostgreSQL
+    """Agent配置仓储实现
 
     职责：
     - 实现 AgentConfigRepository 接口
@@ -112,7 +112,6 @@ class AgentConfigRepositoryImpl(AgentConfigRepository):
                 # 扩展配置
                 existing.config_data = {
                     "context": config.context.model_dump(),
-                    "memory": config.memory.model_dump(),
                     "features": config.features.model_dump(),
                 }
 
@@ -137,7 +136,6 @@ class AgentConfigRepositoryImpl(AgentConfigRepository):
                     ui_config=config.ui_config.model_dump() if config.ui_config else None,
                     config_data={
                         "context": config.context.model_dump(),
-                        "memory": config.memory.model_dump(),
                         "features": config.features.model_dump(),
                     },
                 )
@@ -148,6 +146,20 @@ class AgentConfigRepositoryImpl(AgentConfigRepository):
 
                 logger.info(f"Agent配置已创建 | agent_id: {config.agent_id}")
                 return AgentConfig.from_db_model(model)
+
+    async def get_or_default(self, agent_id: str) -> AgentConfig:
+        """获取配置，带回退策略：指定ID → 默认配置 → 硬编码默认"""
+        config = await self.find_by_id(agent_id)
+        if config:
+            return config
+
+        logger.warning(f"Agent配置不存在，尝试默认配置 | agent_id: {agent_id}")
+        default = await self.find_default()
+        if default:
+            return default
+
+        logger.warning("默认配置也不存在，使用硬编码默认")
+        return AgentConfig.create_default(agent_id="default", name="Default Agent")
 
     async def delete(self, agent_id: str) -> bool:
         """删除配置（软删除）"""
