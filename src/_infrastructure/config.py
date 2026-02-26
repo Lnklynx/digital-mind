@@ -1,5 +1,21 @@
-from pydantic import Field
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings
+
+
+class MemorySettings(BaseModel):
+    """记忆模块全局配置"""
+
+    model: str = "gpt-5.2"
+    retriever_weights: dict[str, float] = Field(
+        default_factory=lambda: {
+            "vector": 1.0,
+            "keyword": 0.8,
+            "entity": 0.6,
+        }
+    )
+    top_k: int = 5
+    confidence_threshold: float = 0.5
+    enable_reflection: bool = True
 
 
 class Settings(BaseSettings):
@@ -11,18 +27,12 @@ class Settings(BaseSettings):
     # LLM 配置
     llm_provider: str = "openai"
     llm_model: str = "qwen3-max"
-    memory_extract_model: str = "gpt-5.2"
     openai_api_key: str = ""
     anthropic_api_key: str = ""
-    deepseek_api_key: str = ""
-    kimi_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama2"
     qwen_api_key: str = ""
-    qwen_model: str = "qwen-turbo"
-    qwen_use_http: bool = True
-    qwen_asr_model: str = "qwen3-asr-flash"  # 新一代 ASR 模型，支持多语言识别
-    summary_model: str = "qwen-turbo"
+    qwen_model: str = "qwen3.5-plus"
 
     # 视觉模型配置
     vision_model: str = "qwen3-vl-plus"  # 默认使用通义千问视觉模型
@@ -47,6 +57,9 @@ class Settings(BaseSettings):
     # Agent 参数
     max_iterations: int = 20
     temperature: float = 0.7
+
+    # 记忆配置
+    memory: MemorySettings = Field(default_factory=MemorySettings)
 
     # 数据库配置
     database_url: str = ""
@@ -98,18 +111,11 @@ class Settings(BaseSettings):
     sandbox_pool_min_size: int = 0  # 默认为0，按需创建
     sandbox_pool_max_size: int = 10
 
-    # 沙箱工作区目录（沙箱内路径）
-    sandbox_workspace_base_dir: str = "/home/workspace"
-
     # 搜索工具 API Keys
     serpapi_key: str = ""
     exa_api_key: str = ""
-    tavily_api_key: str = ""
     you_api_key: str = ""
-
-    # 搜索工具通用配置
-    search_cache_ttl: int = 3600  # 缓存过期时间（秒）
-    search_timeout: float = 10.0  # 请求超时（秒）
+    tavily_api_key: str = ""
 
     model_config = {
         "env_file": ".env",
