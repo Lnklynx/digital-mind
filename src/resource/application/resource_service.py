@@ -6,13 +6,12 @@
 import base64
 
 from src._infrastructure.config import get_settings
-from src._infrastructure.storage import MinIOStorage, ObjectStorage, OSSStorage
+from src._infrastructure.storage import ObjectStorage
 from src.resource.infrastructure.persistence.models import (
     Resource,
     ResourceType,
     StorageType,
 )
-from src.resource.infrastructure.persistence.resource_repo import ResourceRepo
 
 
 class ResourceService:
@@ -29,7 +28,7 @@ class ResourceService:
 
     def _get_storage(self, storage_type: StorageType | None = None) -> ObjectStorage:
         """根据存储类型获取对应的存储实例"""
-        from src._infrastructure.storage import get_storage, get_oss_storage, get_minio_storage
+        from src._infrastructure.storage import get_oss_storage, get_minio_storage
         
         if storage_type is None:
             storage_type = self._get_current_storage_type()
