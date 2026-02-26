@@ -6,16 +6,18 @@
 3. 协调基础设施服务（向量存储、LLM等）
 4. 发布领域事件
 """
-from typing import TYPE_CHECKING
-
 import asyncio
 
+from src._infrastructure.config import get_settings
 from src._infrastructure.database import async_session
+from src._infrastructure.embedding.infrastructure.persistence.vector_store import vector_store
+from src._infrastructure.embedding.registry import EmbedderRegistry
 from src._shared.kernel.context_var import user_info
 from src._shared.utils.logger import get_logger
 from src.agent_core.memory.domain.memory import Memory as DomainMemory
 from src.agent_core.memory.domain.entity_info import EntityInfo
 from src.agent_core.memory.infrastructure import MemoryRepositoryImpl
+from src.agent_core.memory.infrastructure.adapters import KBEmbeddingAdapter
 from src.agent_core.memory.infrastructure.extraction import MemoryExtractor
 from src.agent_core.memory.infrastructure.reflection import MemoryReflector
 from src.agent_core.memory.infrastructure.persistence import MemoryRepo
@@ -27,9 +29,6 @@ from src.agent_core.memory.infrastructure.retrieval import (
     reciprocal_rank_fusion,
 )
 from src.agent_core.memory.types import MemoryItem, RetrievalResult
-
-if TYPE_CHECKING:
-    from src.agent_core.memory.domain.ports import EmbeddingStore
 
 logger = get_logger(__name__)
 
@@ -46,25 +45,18 @@ class MemoryApplicationService:
     4. 协调向量存储和数据库
     """
 
-    def __init__(
-            self,
-            embedding_store: "EmbeddingStore",
-            llm_model: str | None = None,
-            enable_reflection: bool = True,
-            retriever_weights: dict[str, float] | None = None
-    ):
-        self._store = embedding_store
-        self._llm_model = llm_model
-        self._enable_reflection = enable_reflection
+    def __init__(self):
+        embedder = EmbedderRegistry.get(get_settings().embedding_model)
+        self._store = KBEmbeddingAdapter(vector_store=vector_store, embedder=embedder)
 
-        self._extractor = MemoryExtractor(llm_model)
-        self._reflector = MemoryReflector(llm_model)
+        memory_config = get_settings().memory
+        self._default_top_k = memory_config.top_k
+        self._retriever_weights = memory_config.retriever_weights
+        self._enable_reflection = memory_config.enable_reflection
+        self._confidence_threshold = memory_config.confidence_threshold
 
-        self._retriever_weights = retriever_weights or {
-            "vector": 1.0,
-            "keyword": 0.8,
-            "entity": 0.6
-        }
+        self._extractor = MemoryExtractor(memory_config.model)
+        self._reflector = MemoryReflector(memory_config.model)
 
     async def retain(self, messages: list[dict], conversation_id: int, ) -> list[DomainMemory]:
         """从对话中提取并保存记忆（Retain 操作）
@@ -225,12 +217,13 @@ class MemoryApplicationService:
         return result
 
     async def recall(self, query: str, user_id: str | None = None,
-                     top_k: int = 5, use_fusion: bool = True, ) -> list[MemoryItem]:
+                     top_k: int | None = None, use_fusion: bool = True, ) -> list[MemoryItem]:
         """检索相关记忆（Recall 操作）"""
+        effective_top_k = top_k or self._default_top_k
         if use_fusion:
-            results = await self._recall_with_fusion(query, user_id, top_k)
+            results = await self._recall_with_fusion(query, user_id, effective_top_k)
         else:
-            results = await self._recall_vector_only(query, user_id, top_k)
+            results = await self._recall_vector_only(query, user_id, effective_top_k)
 
         # 更新访问统计
         await self._update_access(results)
@@ -246,6 +239,7 @@ class MemoryApplicationService:
                 metadata=r.metadata
             )
             for r in results
+            if r.confidence >= self._confidence_threshold
         ]
 
     async def _recall_with_fusion(self, query: str, user_id: str | None, top_k: int, ) -> list[RetrievalResult]:
@@ -366,27 +360,4 @@ class MemoryApplicationService:
         return success
 
 
-# ========== 模块级单例 ==========
-
-_memory_service: MemoryApplicationService | None = None
-
-
-# ToDo这里 和 vector_store整体很混乱需要好好梳理
-def get_memory_service() -> MemoryApplicationService:
-    """获取记忆服务（模块级单例）"""
-    global _memory_service
-    if _memory_service is None:
-        from src._infrastructure.config import get_settings
-        from src._infrastructure.embedding.registry import EmbedderRegistry
-        from src._infrastructure.embedding.infrastructure.persistence.vector_store import vector_store
-        from src.agent_core.memory.infrastructure.adapters import KBEmbeddingAdapter
-
-        settings = get_settings()
-        embedder = EmbedderRegistry.get(settings.embedding_model)
-        adapter = KBEmbeddingAdapter(vector_store=vector_store, embedder=embedder)
-
-        _memory_service = MemoryApplicationService(
-            embedding_store=adapter,
-            llm_model=settings.memory_extract_model
-        )
-    return _memory_service
+memory_service = MemoryApplicationService()
