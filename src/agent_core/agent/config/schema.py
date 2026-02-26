@@ -46,10 +46,6 @@ class AgentContextConfig(BaseModel):
         ge=60,
         le=86400
     )
-    enable_compression: bool = Field(
-        default=True,
-        description="是否启用上下文压缩"
-    )
 
 
 class AgentFeatureConfig(BaseModel):
@@ -61,14 +57,6 @@ class AgentFeatureConfig(BaseModel):
     enable_context_compression: bool = Field(
         default=True,
         description="是否启用上下文压缩"
-    )
-    enable_tool_result_split: bool = Field(
-        default=True,
-        description="是否启用工具结果分流"
-    )
-    enable_resource_injection: bool = Field(
-        default=True,
-        description="是否启用资源注入"
     )
 
 
