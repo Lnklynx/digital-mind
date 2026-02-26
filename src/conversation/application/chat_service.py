@@ -3,10 +3,13 @@ import asyncio
 from src._interfaces.api.schemas.request import ChatRequest
 from src._shared.domain import ChatMessage
 from src._shared.utils.logger import get_logger
+from src.agent_core.agent import Agent
+from src.agent_core.agent.infrastructure.persistence import agent_config_repo
 from src.conversation.domain import TaskStatus
 from src._infrastructure.event import EventType, TaskEvent, UserMessageData
 from src._infrastructure.event import event_bus
 from src.resource import Resource
+from src.resource.application.resource_service import resource_service
 
 logger = get_logger(__name__)
 
@@ -22,11 +25,6 @@ class ChatService:
         logger.info("Orchestrator初始化完成")
 
     @property
-    def _resource_service(self):
-        from src.resource.application.resource_service import resource_service
-        return resource_service
-
-    @property
     def _conversation_service(self):
         from src.conversation.application.conversation_service import convo_service
         return convo_service
@@ -38,8 +36,8 @@ class ChatService:
 
     @property
     def _memory_service(self):
-        from src.agent_core.memory.application.memory_service import get_memory_service
-        return get_memory_service()
+        from src.agent_core.memory.application.memory_service import memory_service
+        return memory_service
 
     async def chat(self, request: "ChatRequest") -> str:
         """执行聊天任务"""
@@ -47,7 +45,7 @@ class ChatService:
         # 1. 绑定资源
         await self._bind_resources(request.conversation_id, request.resource_ids)
 
-        # 2. 创建任务
+        # 2. 创建任务 ToDo 这里需要进行简单的意图识别，判断是否需要创建新的任务还是继续上面的任务进行
         task_id = await self._task_service.create_task(request.conversation_id, extra={})
 
         # 3. 执行任务
@@ -100,8 +98,8 @@ class ChatService:
         """核心执行逻辑 - 统一新建和恢复任务的执行流程
 
         这是两个执行路径的共同逻辑：
-        1. 新建任务执行（_execute_task_internal）
-        2. 恢复任务执行（resume_task）
+        1. 新建任务执行
+        2. 恢复任务执行
 
         Args:
             task_id: 任务ID
@@ -129,9 +127,8 @@ class ChatService:
 
             # 4. 处理资源引用（如果有）
             if resource_ids:
-                await self._prepare_resource_refs(
+                await self._attach_resource(
                     task_id=task_id,
-                    conversation_id=conversation_id,
                     resource_ids=resource_ids,
                 )
 
@@ -145,14 +142,12 @@ class ChatService:
             )
 
             # 6. 获取全局服务
-            from src.agent_core.agent.domain.services import AgentServices
-            services = AgentServices.from_globals()
+            from src.agent_core.agent.infrastructure.protocols import ExecutionServices
+            services = ExecutionServices.from_globals()
 
             # 7. 创建并执行 Agent
-            from src.agent_core.agent.application.factory import build_from_id
-            agent = await build_from_id(agent_id)
-            logger.info(f"[编排器] Agent创建成功 | agent_id: {agent_id}")
-
+            config = await agent_config_repo.get_or_default(agent_id)
+            agent = Agent(config)
             result = await agent.run(agent_task, services)
 
             # 8. 处理执行结果
@@ -170,15 +165,11 @@ class ChatService:
             await self._cleanup_sandbox_if_bound(conversation_id)
             await self._handle_task_error(task_id, e)
 
-    async def _bind_resources(
-            self, conversation_id: str, resource_ids: list[str]
-    ) -> None:
+    async def _bind_resources(self, conversation_id: str, resource_ids: list[str]) -> None:
         """绑定资源到会话"""
         try:
             if resource_ids:
-                await self._conversation_service.bind_resources(
-                    conversation_id, resource_ids
-                )
+                await self._conversation_service.bind_resources(conversation_id, resource_ids)
             logger.info(
                 f"[编排器] 资源绑定成功 | "
                 f"conversation_id: {conversation_id}, "
@@ -187,10 +178,9 @@ class ChatService:
         except Exception as e:
             logger.error(f"[编排器] 资源绑定失败 | error: {e}", exc_info=True)
 
-    async def _prepare_resource_refs(
+    async def _attach_resource(
             self,
             task_id: str,
-            conversation_id: str,
             resource_ids: list[str] | None,
     ) -> None:
         """准备资源引用并存储到任务
@@ -202,14 +192,13 @@ class ChatService:
 
         Args:
             task_id: 任务ID
-            conversation_id: 会话ID
             resource_ids: 资源ID列表
         """
         if not resource_ids:
             return
 
         # 获取资源对象
-        resources = await self._resource_service.get_resources(resource_ids)
+        resources = await resource_service.get_resources(resource_ids)
         if not resources:
             logger.warning(f"[编排器] 未找到资源 | resource_ids: {resource_ids}")
             return
@@ -249,7 +238,7 @@ class ChatService:
         """
         from src.resource.infrastructure.persistence.models import ResourceType
 
-        # 1. 处理图片
+        # 1. 处理图片 ToDo 需要支持图片的上传
         if resource.resource_type == ResourceType.IMAGE:
             return {
                 "resource_id": resource.file_id,
@@ -266,7 +255,6 @@ class ChatService:
                 # 提取内容
                 content = self._extract_content(resource)
                 size = len(content)
-
                 # 决定存储策略
                 if size <= self.INLINE_THRESHOLD:
                     # 小文档：内联
@@ -286,11 +274,8 @@ class ChatService:
                         "content": None,
                         "size": size,
                     }
-
             except Exception as e:
-                logger.warning(
-                    f"文档处理失败 | filename: {resource.filename}, error: {e}"
-                )
+                logger.error(f"文档处理失败 | filename: {resource.filename}, error: {e}")
                 return {
                     "resource_id": resource.file_id,
                     "filename": resource.filename,
@@ -299,7 +284,6 @@ class ChatService:
                     "size": 0,
                     "error": str(e),
                 }
-
         # 3. 其他类型
         return {
             "resource_id": resource.file_id,
@@ -309,32 +293,22 @@ class ChatService:
             "size": 0,
         }
 
-    def _extract_content(self, resource: "Resource") -> str:
+    @staticmethod
+    def _extract_content(resource: "Resource") -> str:
         """提取资源内容
 
         优先使用已提取的文本，否则使用文档提取器实时解析。
-
-        Args:
-            resource: 资源对象
-
-        Returns:
-            文档内容
-
-        Raises:
-            ValueError: 无法提取文档内容
         """
         # 1. 优先使用已提取的文本
         if hasattr(resource, "extracted_text") and resource.extracted_text:
             return resource.extracted_text
 
         # 2. 使用文档提取器实时解析
-        document_extractor = self._create_document_extractor()
-        if document_extractor:
-            return document_extractor(resource)
-
-        # 3. 降级：抛出异常
-        logger.warning(f"无法提取文档内容 | filename: {resource.filename}")
-        raise ValueError(f"无法提取文档内容: {resource.filename}")
+        from src.knowledge.infrastructure.external.document_loader import (
+            DocumentLoader,
+        )
+        data = resource_service.get_content_bytes(resource)
+        return DocumentLoader.load_from_file_object(data, resource.filename)
 
     async def _persist_user_message(
             self,
@@ -380,7 +354,7 @@ class ChatService:
     async def _get_conversation_history(self, conversation_id: str) -> list:
         """获取会话历史消息"""
         try:
-            messages = await self._conversation_service.load_history(conversation_id)
+            messages = await self._conversation_service.load_history(conversation_id, for_agent=True)
             logger.info(
                 f"[编排器] 获取历史消息成功 | "
                 f"conversation_id: {conversation_id}, "
@@ -453,7 +427,7 @@ class ChatService:
             result: Agent执行结果
         """
         if result.needs_user_input:
-            # 只更新任务状态，事件已在 executor 中发送
+            # 只更新任务状态
             await self._update_task_status(task_id, TaskStatus.WAITING_USER)
 
             # 等待用户输入时清理沙箱
@@ -484,25 +458,6 @@ class ChatService:
                 f"[编排器] 错误处理失败 | task_id: {task_id}, error: {e}",
                 exc_info=True,
             )
-
-    def _create_document_extractor(self):
-        """创建文档提取器函数"""
-
-        def extractor(resource) -> str:
-            """从资源中提取文档文本"""
-            # 优先使用已提取的文本
-            if hasattr(resource, "extracted_text") and resource.extracted_text:
-                return resource.extracted_text
-
-            # 实时解析
-            from src.knowledge.infrastructure.external.document_loader import (
-                DocumentLoader,
-            )
-
-            data = self._resource_service.get_content_bytes(resource)
-            return DocumentLoader.load_from_file_object(data, resource.filename)
-
-        return extractor if self._resource_service else None
 
     async def _extract_memories(self, task_id: str, conversation_id: str) -> None:
         """从当前任务的对话中提取记忆

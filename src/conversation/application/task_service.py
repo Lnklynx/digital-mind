@@ -13,18 +13,24 @@ import asyncio
 import uuid
 from typing import Optional
 
+from src._infrastructure.event import EventType, TaskEvent, TaskStatusData, event_bus
 from src._shared.utils.logger import get_logger
-from ..infrastructure.persistence.task_repo import TaskRepositoryImpl
 from src.conversation.domain import (
     Task,
     TaskDomainService,
     TaskExtra,
     TaskStatus,
 )
-from src._infrastructure.event import EventType, TaskEvent, TaskStatusData, UserInputRequestData, event_bus
+from ..infrastructure.persistence.task_repo import TaskRepositoryImpl
 
 logger = get_logger(__name__)
 
+# ToDo 任务的管理
+#   一个会话中是允许同时存在多个任务的，任务的状态有活跃，挂起，取消，完成，失败等状态，
+#   但同时只允许存在一个活跃的任务
+#   每次和用户交互时，需要一个意图识别层，判断用户的意图是否发生改变，或者确认用户当前意图处理哪一个任务，根据用户意图创建或者激活其中一个任务进行执行
+#   上下文的压缩和摘要是基于任务状态的，针对已经完成的任务，可以采用有损的摘要，针对未完成的任务可以使用压缩，压缩要保留关键信息，不能丢失关键内容
+#   最近5轮的上下文要使用完整保留，不区分任务
 
 class TaskApplicationService:
     """任务应用服务：专注于任务生命周期管理"""
@@ -33,7 +39,7 @@ class TaskApplicationService:
         self._repository = TaskRepositoryImpl()
 
     async def create_task(
-            self, conversation_id: str, extra: Optional[dict] = None
+        self, conversation_id: str, extra: Optional[dict] = None
     ) -> str:
         """创建任务，返回 task_id"""
         task_id = uuid.uuid4().hex

@@ -176,7 +176,13 @@ class ConversationService:
             pending_tool_call_ids: set[str] = set()
             pending_assistant_idx: int | None = None
 
+            def _build_metadata(task_id: str | None) -> dict:
+                """构建消息元数据"""
+                return {"task_id": task_id} if task_id else {}
+
             for row in rows:
+                metadata = _build_metadata(row.task_id)
+
                 if row.role == "user":
                     # 遇到 user 消息时，检查是否有未完成的 tool_calls
                     if pending_tool_call_ids and pending_assistant_idx is not None:
@@ -184,12 +190,17 @@ class ConversationService:
                             f"移除未完成的 tool_calls | conversation_id: {conversation.id}, "
                             f"tool_call_ids: {pending_tool_call_ids}"
                         )
-                        # 将之前的 assistant 消息改为无 tool_calls
                         old_msg = history[pending_assistant_idx]
-                        history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None, db_id=old_msg.db_id)
+                        history[pending_assistant_idx] = ChatMessage(
+                            role="assistant", content=old_msg.content,
+                            db_id=old_msg.db_id, metadata=old_msg.metadata,
+                        )
                     pending_tool_call_ids.clear()
                     pending_assistant_idx = None
-                    msg = ChatMessage.user(row.content, db_id=row.id)
+                    msg = ChatMessage(
+                        role="user", content=row.content,
+                        db_id=row.id, metadata=metadata,
+                    )
                     history.append(msg)
 
                 elif row.role == "assistant":
@@ -200,7 +211,10 @@ class ConversationService:
                             f"tool_call_ids: {pending_tool_call_ids}"
                         )
                         old_msg = history[pending_assistant_idx]
-                        history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None, db_id=old_msg.db_id)
+                        history[pending_assistant_idx] = ChatMessage(
+                            role="assistant", content=old_msg.content,
+                            db_id=old_msg.db_id, metadata=old_msg.metadata,
+                        )
 
                     pending_tool_call_ids.clear()
                     pending_assistant_idx = None
@@ -218,7 +232,11 @@ class ConversationService:
                             pending_tool_call_ids.add(tc.get("id", ""))
                         pending_assistant_idx = len(history)
 
-                    msg = ChatMessage.assistant(row.content, tool_calls if tool_calls else None, db_id=row.id)
+                    msg = ChatMessage(
+                        role="assistant", content=row.content,
+                        tool_calls=tuple(tool_calls) if tool_calls else (),
+                        db_id=row.id, metadata=metadata,
+                    )
                     history.append(msg)
 
                 elif row.role == "tool":
@@ -232,11 +250,18 @@ class ConversationService:
                     pending_tool_call_ids.discard(tool_call_id)
                     if not pending_tool_call_ids:
                         pending_assistant_idx = None
-                    msg = ChatMessage.tool(row.content, tool_call_id, db_id=row.id)
+                    msg = ChatMessage(
+                        role="tool", content=row.content,
+                        tool_call_id=tool_call_id,
+                        db_id=row.id, metadata=metadata,
+                    )
                     history.append(msg)
 
                 elif row.role == "system":
-                    msg = ChatMessage.system(row.content, db_id=row.id)
+                    msg = ChatMessage(
+                        role="system", content=row.content,
+                        db_id=row.id, metadata=metadata,
+                    )
                     history.append(msg)
 
             # 最终检查：如果还有未完成的 tool_calls
@@ -246,32 +271,12 @@ class ConversationService:
                     f"tool_call_ids: {pending_tool_call_ids}"
                 )
                 old_msg = history[pending_assistant_idx]
-                history[pending_assistant_idx] = ChatMessage.assistant(old_msg.content, None, db_id=old_msg.db_id)
+                history[pending_assistant_idx] = ChatMessage(
+                    role="assistant", content=old_msg.content,
+                    db_id=old_msg.db_id, metadata=old_msg.metadata,
+                )
 
             return history
-
-    async def load_messages_since(
-            self,
-            conversation_id: str,
-            since: datetime,
-    ) -> list[ChatMessage]:
-        """加载指定时间之后的消息
-
-        用于任务级别的记忆提取，只获取当前任务相关的消息。
-
-        Args:
-            conversation_id: 会话UID
-            since: 起始时间（不包含）
-        """
-        async with async_session() as db:
-            msg_repo = MessageRepo(db)
-            rows = await msg_repo.list_since(conversation_id, since)
-
-            return [
-                ChatMessage(role=row.role, content=row.content, db_id=row.id)
-                for row in rows
-                if row.role in ("user", "assistant") and row.content
-            ]
 
     async def load_messages_by_task(self, task_id: str) -> list[ChatMessage]:
         """加载指定任务的所有消息
@@ -288,19 +293,6 @@ class ConversationService:
                 for row in rows
                 if row.role in ("user", "assistant") and row.content
             ]
-
-    async def load_history_for_api(self, conversation_id: str) -> list[dict]:
-        """提供给 API 的历史消息数据结构"""
-        async with async_session() as db:
-            conv_repo = ConversationRepo(db)
-            msg_repo = MessageRepo(db)
-
-            conversation = await conv_repo.get_by_id(conversation_id)
-            if conversation is None:
-                return []
-
-            rows: Sequence[Message] = await msg_repo.list_by_conversation(conversation.conversation_id)
-            return [{"role": row.role, "content": row.content} for row in rows]
 
     async def get_by_id(self, conversation_id: str) -> Conversation | None:
         """根据 conversation_id 获取会话（不创建）"""
