@@ -1,34 +1,27 @@
 """上下文领域层
 
 包含：
-- 压缩策略: CompressionStrategy接口及实现
-- 摘要策略: SummarizationStrategy接口及实现
-- 端口定义: LLMPort接口
+- 历史摘要策略: SummarizationStrategy 接口及实现（有损提取关键信息）
+- 工具压缩策略: CompressionStrategy 接口及实现（尽量无损减少体积）
 """
 
-from .compression import (
-    CompressionStrategy,
-    HistoryCompressionStrategy,
-    SummaryCompressionStrategy,  # 兼容性别名
-    CompressionResult,
-)
 from .summarization import (
     SummarizationStrategy,
-    ToolResultSummarizationStrategy,
+    SummarizationResult,
+    HistorySummarizationStrategy,
 )
-from .ports import LLMPort
+from .compression import (
+    CompressionStrategy,
+    ToolResultCompressionStrategy,
+)
 
 __all__ = [
-    # 压缩策略
-    "CompressionStrategy",
-    "HistoryCompressionStrategy",
-    "SummaryCompressionStrategy",
-    "CompressionResult",
-
-    # 摘要策略
+    # 历史摘要策略
     "SummarizationStrategy",
-    "ToolResultSummarizationStrategy",
+    "SummarizationResult",
+    "HistorySummarizationStrategy",
 
-    # 端口
-    "LLMPort",
+    # 工具压缩策略
+    "CompressionStrategy",
+    "ToolResultCompressionStrategy",
 ]

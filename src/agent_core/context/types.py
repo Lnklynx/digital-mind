@@ -11,46 +11,46 @@ class ContextTier(str, Enum):
 
 
 # 工具特定压缩配置
-# 不同工具使用不同的压缩阈值和摘要策略
+# 不同工具使用不同的压缩阈值和输出长度
 # 参考 Claude 的配置，放宽阈值以保留更多原始信息
 TOOL_COMPRESSION_CONFIG: dict[str, dict] = {
     "fetch_url": {
-        "threshold": 2000,  # 从 800 调整
-        "prompt": "提取网页核心内容，保留标题、关键段落和重要链接",
-        "max_summary": 800,  # 从 400 调整
+        "threshold": 2000,
+        "prompt": "保留网页核心内容，包括标题、关键段落和重要链接",
+        "max_output": 800,
         "preserve_errors": True,
     },
     "execute_code": {
-        "threshold": 1500,  # 从 500 调整
-        "prompt": "总结执行结果，保留输出值、错误信息、变量状态",
-        "max_summary": 600,  # 从 300 调整
+        "threshold": 1500,
+        "prompt": "保留执行结果，包括输出值、错误信息、变量状态",
+        "max_output": 600,
         "preserve_errors": True,
     },
     "search_kb": {
-        "threshold": 3000,  # 从 1500 调整
-        "prompt": "总结检索结果，保留相关度最高的条目和关键信息",
-        "max_summary": 1000,  # 从 500 调整
+        "threshold": 3000,
+        "prompt": "保留检索结果，优先保留相关度最高的条目",
+        "max_output": 1000,
         "preserve_errors": False,
     },
     "execute_shell": {
-        "threshold": 1500,  # 从 600 调整
-        "prompt": "总结命令输出，保留关键状态、返回值和错误信息",
-        "max_summary": 600,  # 从 300 调整
+        "threshold": 1500,
+        "prompt": "保留命令输出，包括关键状态、返回值和错误信息",
+        "max_output": 600,
         "preserve_errors": True,
     },
     "search_web": {
-        "threshold": 2500,  # 从 1000 调整
-        "prompt": "总结搜索结果，保留最相关的条目标题和摘要",
-        "max_summary": 800,  # 从 400 调整
+        "threshold": 2500,
+        "prompt": "保留搜索结果，优先保留最相关的条目",
+        "max_output": 800,
         "preserve_errors": False,
     },
 }
 
 # 默认压缩配置
 DEFAULT_COMPRESSION_CONFIG = {
-    "threshold": 2000,  # 从 1000 调整
-    "prompt": "提取关键信息，生成简洁摘要",
-    "max_summary": 800,  # 从 300 调整
+    "threshold": 2000,
+    "prompt": "保留关键信息，尽量无损压缩",
+    "max_output": 800,
     "preserve_errors": True,
 }
 
@@ -203,6 +203,7 @@ class ContextConfig(BaseModel):
     - 峰值性能: 0-50k tokens
     - 逐渐下降: 50k-147k tokens
     """
+    model: str = "qwen3.5-plus"  # 上下文处理模型（用于摘要等）
     max_hot_tokens: int = 100000  # 从 40000 调整，参考 Claude 默认值
     max_recent_turns: int = 6  # 滑动窗口保留轮次
     summary_threshold_turns: int = 10  # 触发 LLM 摘要的轮次阈值
