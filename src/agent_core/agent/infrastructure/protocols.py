@@ -92,7 +92,8 @@ class ExecutionCallbacks(Protocol):
             tool_call_id: str,
             args: dict,
             output: str,
-            browser_frame: Optional["BrowserFrameData"] = None
+            browser_frame: Optional["BrowserFrameData"] = None,
+            generated_images: Optional[list] = None,
     ) -> None:
         """工具执行结束"""
         ...
