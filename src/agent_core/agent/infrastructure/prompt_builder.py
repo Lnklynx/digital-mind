@@ -7,20 +7,10 @@ from datetime import datetime
 
 from src._shared.domain import ChatMessage
 from src._shared.utils.logger import get_logger
+from src.agent_core.memory import memory_service
 from src.agent_core.memory.domain.memory import Memory
 
 logger = get_logger(__name__)
-
-
-@dataclass
-class ResourceRef:
-    """资源引用信息"""
-    resource_id: str
-    filename: str
-    is_inline: bool
-    content: str | None = None
-    size: int = 0
-    error: str | None = None
 
 
 @dataclass
@@ -34,40 +24,14 @@ class TaskPromptCache:
     - Layer 1 (static_prompt): 纯静态，可利用 Prompt Caching
     - Layer 2 (runtime_context + task_context): 动态，每次构建
     - Layer 3 (memory_context): 动态，向量检索
+
+    注意：附件信息已嵌入到用户消息中，不再通过 system prompt 传递。
     """
     task_id: str
-    static_prompt: str  # 纯静态 base_prompt（不含动态参数）
-    runtime_context: str  # 运行时上下文（date/time/tz/lang）
-    task_context: str | None  # 资源引用等（不含 iteration）
-    memory_context: str | None  # 检索到的记忆
-
-
-@dataclass
-class TaskContext:
-    """任务上下文（由调用者传入）
-
-    封装任务执行所需的上下文信息，避免 PromptBuilder 反向查询 TaskService。
-    """
-    task_id: str
-    resource_refs: list[ResourceRef] | None = None
-
-    @classmethod
-    def from_task_extra(cls, task_id: str, extra_dict: dict) -> "TaskContext":
-        """从任务 extra 字典创建 TaskContext"""
-        resource_refs_data = extra_dict.get("resource_refs", [])
-        resource_refs = [
-            ResourceRef(
-                resource_id=ref.get("resource_id", ""),
-                filename=ref.get("filename", "unknown"),
-                is_inline=ref.get("is_inline", False),
-                content=ref.get("content"),
-                size=ref.get("size", 0),
-                error=ref.get("error"),
-            )
-            for ref in resource_refs_data
-        ] if resource_refs_data else None
-
-        return cls(task_id=task_id, resource_refs=resource_refs)
+    static_prompt: str
+    runtime_context: str
+    task_context: str | None
+    memory_context: str | None
 
 
 class PromptBuilder:
@@ -98,12 +62,6 @@ class PromptBuilder:
 
             # ToDo 检索记忆的时候仅仅在任务开始时，根据用户输入时检索记忆是否合理，很多场景下可能无法检索到
             # 使用全局记忆服务
-            from src.agent_core.memory.application.memory_service import (
-                get_memory_service,
-            )
-
-            memory_service = get_memory_service()
-
             memories = await memory_service.recall(
                 query=query,
                 user_id=user_id,
@@ -117,43 +75,18 @@ class PromptBuilder:
             logger.error(f"记忆注入失败: {e}")
             return ""
 
-    def _format_task_context_static(self, task_context: TaskContext) -> str:
+    def _format_task_context_static(self, task_id: str) -> str:
         """格式化任务上下文（不含 iteration，用于缓存）
 
+        附件信息已嵌入到用户消息中，此处只保留任务标识。
+
         Args:
-            task_context: 任务上下文
+            task_id: 任务ID
 
         Returns:
-            格式化后的任务上下文文本（不含 iteration）
+            格式化后的任务上下文文本
         """
-        parts = []
-
-        parts.append("## Current Task Context")
-        parts.append(f"- Task ID: {task_context.task_id}")
-
-        if task_context.resource_refs:
-            parts.append("\n## Attached Resources")
-            parts.append("The following resources are available for this task:")
-
-            for idx, ref in enumerate(task_context.resource_refs, 1):
-                if ref.is_inline:
-                    if ref.content:
-                        parts.append(f"\n### {idx}. {ref.filename}")
-                        parts.append(f"```\n{ref.content}\n```")
-                    else:
-                        error = ref.error or "内容为空"
-                        parts.append(f"\n### {idx}. {ref.filename}")
-                        parts.append(f"**Error**: {error}")
-                else:
-                    parts.append(
-                        f"\n### {idx}. {ref.filename} ({ref.size:,} characters)"
-                    )
-                    parts.append(
-                        f"**Note**: Use Tool `read_resource(resource_id='{ref.resource_id}')` "
-                        "to access content"
-                    )
-
-        return "\n".join(parts)
+        return f"## Current Task Context\n- Task ID: {task_id}"
 
     def _format_memories(self, memories: list[Memory]) -> str:
         """格式化记忆列表
@@ -226,6 +159,8 @@ class PromptBuilder:
         - Layer 2 (runtime_context + task_context): 动态，每次构建
         - Layer 3 (memory_context): 动态，向量检索
 
+        注意：附件信息已嵌入到用户消息中，不再通过 task_context 传递。
+
         Args:
             base_prompt: 基础系统提示词（纯静态，不含占位符）
             current_query: 当前查询（用于记忆检索）
@@ -236,18 +171,11 @@ class PromptBuilder:
         Returns:
             TaskPromptCache 缓存对象
         """
-        # 1. 静态提示词（纯静态，可缓存）
         static_prompt = base_prompt
-
-        # 2. 运行时上下文（动态）
         runtime_context = self._build_runtime_context()
 
-        # 3. 构建任务上下文
-        task_context = None
-        if task_id:
-            task_context = await self._build_task_context_static_from_service(task_id)
+        task_context = self._format_task_context_static(task_id) if task_id else None
 
-        # 4. 检索记忆
         memory_context = None
         if enable_memory and user_id:
             memory_context = await self._inject_memory(current_query, user_id)
@@ -341,28 +269,6 @@ class PromptBuilder:
             role="system",
             content=content_blocks
         )
-
-    async def _build_task_context_static_from_service(self, task_id: str) -> str:
-        """从 TaskService 构建任务上下文（不含 iteration） """
-        try:
-            from src.conversation.application.task_service import (
-                task_application_service,
-            )
-
-            task = await task_application_service.get_task(task_id)
-            if not task or not task.extra:
-                return ""
-
-            task_context = TaskContext.from_task_extra(
-                task_id=task_id,
-                extra_dict=task.extra.to_dict(),
-            )
-
-            return self._format_task_context_static(task_context)
-
-        except Exception as e:
-            logger.error(f"构建任务上下文失败: {e}", exc_info=True)
-            return ""
 
 
 # 全局单例

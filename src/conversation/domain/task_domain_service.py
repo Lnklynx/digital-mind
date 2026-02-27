@@ -63,7 +63,6 @@ class TaskExtra:
 
     agent_id: str
     resource_ids: list[str]
-    resource_scope: dict | None = None
     pending_user_input: dict | None = None
     error_message: str | None = None
 
@@ -73,8 +72,6 @@ class TaskExtra:
             "agent_id": self.agent_id,
             "resource_ids": self.resource_ids,
         }
-        if self.resource_scope:
-            result["resource_scope"] = self.resource_scope
         if self.pending_user_input:
             result["pending_user_input"] = self.pending_user_input
         if self.error_message:
@@ -87,7 +84,6 @@ class TaskExtra:
         return cls(
             agent_id=data.get("agent_id", ""),
             resource_ids=data.get("resource_ids", []),
-            resource_scope=data.get("resource_scope"),
             pending_user_input=data.get("pending_user_input"),
             error_message=data.get("error_message"),
         )
@@ -237,13 +233,11 @@ class TaskDomainService:
         cls,
         agent_id: str,
         resource_ids: list[str] | None = None,
-        resource_scope: dict | None = None,
     ) -> TaskExtra:
         """创建任务额外信息"""
         return TaskExtra(
             agent_id=agent_id,
             resource_ids=resource_ids or [],
-            resource_scope=resource_scope,
         )
 
     @classmethod
@@ -257,7 +251,6 @@ class TaskDomainService:
         return TaskExtra(
             agent_id=extra.agent_id,
             resource_ids=extra.resource_ids,
-            resource_scope=extra.resource_scope,
             pending_user_input={
                 "prompt": prompt,
                 "context": context,
@@ -275,7 +268,6 @@ class TaskDomainService:
         return TaskExtra(
             agent_id=extra.agent_id,
             resource_ids=extra.resource_ids,
-            resource_scope=extra.resource_scope,
             pending_user_input=extra.pending_user_input,
             error_message=error_message,
         )

@@ -1,4 +1,5 @@
 import asyncio
+from typing import TYPE_CHECKING
 
 from src._interfaces.api.schemas.request import ChatRequest
 from src._shared.domain import ChatMessage
@@ -8,8 +9,10 @@ from src.agent_core.agent.infrastructure.persistence import agent_config_repo
 from src.conversation.domain import TaskStatus
 from src._infrastructure.event import EventType, TaskEvent, UserMessageData
 from src._infrastructure.event import event_bus
-from src.resource import Resource
 from src.resource.application.resource_service import resource_service
+
+if TYPE_CHECKING:
+    from src.resource import Resource
 
 logger = get_logger(__name__)
 
@@ -109,39 +112,40 @@ class ChatService:
             resource_ids: 资源ID列表（可选）
         """
         try:
-            # 1. 发送用户消息事件
+            # 1. 发送用户消息事件（含 resource_ids 供前端预览）
             await event_bus.emit(
                 TaskEvent(
                     task_id=task_id,
                     conversation_id=conversation_id,
                     event_type=EventType.CONTENT_USER_MESSAGE,
-                    data=UserMessageData(content=user_input),
+                    data=UserMessageData(
+                        content=user_input,
+                        resource_ids=resource_ids if resource_ids else None,
+                    ),
                 )
             )
 
-            # 2. 持久化用户消息
-            await self._persist_user_message(conversation_id, user_input, task_id)
+            # 2. 构建包含附件信息的用户消息并持久化
+            enriched_input = await self._build_enriched_user_input(
+                user_input, resource_ids
+            )
+            await self._persist_user_message(
+                conversation_id, enriched_input, task_id
+            )
 
             # 3. 更新任务状态为运行中
             await self._update_task_status(task_id, TaskStatus.RUNNING)
 
-            # 4. 处理资源引用（如果有）
-            if resource_ids:
-                await self._attach_resource(
-                    task_id=task_id,
-                    resource_ids=resource_ids,
-                )
-
-            # 5. 准备任务
+            # 4. 准备任务
             messages = await self._get_conversation_history(conversation_id)
             agent_task = self._prepare_agent_task(
                 task_id=task_id,
                 conversation_id=conversation_id,
-                user_input=user_input,
+                user_input=enriched_input,
                 messages=messages,
             )
 
-            # 6. 获取配置并构建请求级工具注册表（内置 + 用户 MCP 工具）
+            # 5. 获取配置并构建请求级工具注册表（内置 + 用户 MCP 工具）
             config = await agent_config_repo.get_or_default(agent_id)
             user_id = await self._resolve_user_id(conversation_id)
             from src.agent_core.agent.infrastructure.protocols import ExecutionServices
@@ -155,14 +159,14 @@ class ChatService:
             )
             services = ExecutionServices.from_request(tool_registry)
 
-            # 7. 创建并执行 Agent
+            # 6. 创建并执行 Agent
             agent = Agent(config)
             result = await agent.run(agent_task, services)
 
-            # 8. 处理执行结果
+            # 7. 处理执行结果
             await self._handle_agent_result(task_id, conversation_id, result)
 
-            # 9. 如果任务完成，异步提取记忆（只提取当前任务的消息）
+            # 8. 如果任务完成，异步提取记忆（只提取当前任务的消息）
             if not result.needs_user_input:
                 asyncio.create_task(self._extract_memories(task_id, conversation_id))
 
@@ -199,120 +203,101 @@ class ChatService:
         except Exception as e:
             logger.error(f"[编排器] 资源绑定失败 | error: {e}", exc_info=True)
 
-    async def _attach_resource(
+    async def _build_enriched_user_input(
             self,
-            task_id: str,
+            user_input: str,
             resource_ids: list[str] | None,
-    ) -> None:
-        """准备资源引用并存储到任务
+    ) -> str:
+        """构建包含附件信息的用户输入文本
 
-        优化版本（方案 C）：
-        - 删除 ResourceContextBuilder
-        - 小文档内联，大文档只保存资源 ID
-        - 不使用 Warm Context
+        将附件引用信息直接嵌入到用户消息中，使其随消息历史自然流转，
+        解决跨任务附件不可见和 LLM 忽略附件的问题。
 
         Args:
-            task_id: 任务ID
+            user_input: 用户原始输入
             resource_ids: 资源ID列表
+
+        Returns:
+            包含附件信息的完整用户输入文本
         """
         if not resource_ids:
-            return
+            return user_input
 
-        # 获取资源对象
         resources = await resource_service.get_resources(resource_ids)
         if not resources:
-            logger.warning(f"[编排器] 未找到资源 | resource_ids: {resource_ids}")
-            return
+            return user_input
 
-        # 处理每个资源
-        resource_refs = []
+        attachment_parts = []
         for resource in resources:
-            ref = await self._process_resource(resource)
-            resource_refs.append(ref)
+            part = self._format_resource_for_message(resource)
+            if part:
+                attachment_parts.append(part)
 
-        # 存储到任务 extra
-        await self._task_service.update_task_extra(
-            task_id, {"resource_refs": resource_refs}
-        )
+        if not attachment_parts:
+            return user_input
 
-        inline_count = sum(1 for ref in resource_refs if ref["is_inline"])
-        logger.info(
-            f"[编排器] 资源上下文构建完成 | "
-            f"task_id: {task_id}, "
-            f"resource_count: {len(resources)}, "
-            f"inline_count: {inline_count}"
-        )
+        attachment_section = "\n".join(attachment_parts)
+        return f"{user_input}\n\n<attachments>\n{attachment_section}\n</attachments>"
 
-    async def _process_resource(self, resource: "Resource") -> dict:
-        """处理资源，返回资源引用字典
+    def _format_resource_for_message(self, resource: "Resource") -> str | None:
+        """将单个资源格式化为用户消息中的附件描述
 
-        根据资源类型和内容大小决定存储策略：
-        - 图片：暂不支持
-        - 小文档（≤5000字符）：内联
-        - 大文档（>5000字符）：只保存资源 ID
+        resource_id 是工具调用时的唯一键，filename 仅作为人类可读标签。
+        通过 [resource_id: xxx] 结构化标签与 filename 形成明确区分，
+        避免 LLM 将两者混淆。
 
         Args:
             resource: 资源对象
 
         Returns:
-            资源引用字典
+            格式化的附件描述文本
         """
         from src.resource.infrastructure.persistence.models import ResourceType
 
-        # 1. 处理图片 ToDo 需要支持图片的上传
-        if resource.resource_type == ResourceType.IMAGE:
-            return {
-                "resource_id": resource.file_id,
-                "filename": resource.filename,
-                "is_inline": True,
-                "content": None,
-                "size": 0,
-                "error": "暂不支持图片解析",
-            }
+        rid = resource.file_id
 
-        # 2. 处理文档
+        if resource.resource_type == ResourceType.IMAGE:
+            return (
+                f"[Attached Image]\n"
+                f"- filename: {resource.filename}\n"
+                f"- resource_id: {rid}\n"
+                f"- action: analyze_image(resource_id=\"{rid}\", prompt=\"<your question>\")"
+            )
+
         if resource.resource_type == ResourceType.DOCUMENT:
             try:
-                # 提取内容
                 content = self._extract_content(resource)
                 size = len(content)
-                # 决定存储策略
                 if size <= self.INLINE_THRESHOLD:
-                    # 小文档：内联
-                    return {
-                        "resource_id": resource.file_id,
-                        "filename": resource.filename,
-                        "is_inline": True,
-                        "content": content,
-                        "size": size,
-                    }
+                    return (
+                        f"[Attached Document]\n"
+                        f"- filename: {resource.filename}\n"
+                        f"- resource_id: {rid}\n"
+                        f"- content:\n```\n{content}\n```"
+                    )
                 else:
-                    # 大文档：只保存资源 ID
-                    return {
-                        "resource_id": resource.file_id,
-                        "filename": resource.filename,
-                        "is_inline": False,
-                        "content": None,
-                        "size": size,
-                    }
+                    return (
+                        f"[Attached Document]\n"
+                        f"- filename: {resource.filename}\n"
+                        f"- resource_id: {rid}\n"
+                        f"- size: {size:,} chars\n"
+                        f"- action: read_resource(resource_id=\"{rid}\") to read content"
+                    )
             except Exception as e:
                 logger.error(f"文档处理失败 | filename: {resource.filename}, error: {e}")
-                return {
-                    "resource_id": resource.file_id,
-                    "filename": resource.filename,
-                    "is_inline": True,
-                    "content": None,
-                    "size": 0,
-                    "error": str(e),
-                }
-        # 3. 其他类型
-        return {
-            "resource_id": resource.file_id,
-            "filename": resource.filename,
-            "is_inline": True,
-            "content": f"[附件: {resource.filename}] ({resource.content_type})",
-            "size": 0,
-        }
+                return (
+                    f"[Attached Document]\n"
+                    f"- filename: {resource.filename}\n"
+                    f"- resource_id: {rid}\n"
+                    f"- error: {e}"
+                )
+
+        return (
+            f"[Attached File]\n"
+            f"- filename: {resource.filename}\n"
+            f"- resource_id: {rid}\n"
+            f"- type: {resource.content_type}"
+        )
 
     @staticmethod
     def _extract_content(resource: "Resource") -> str:
@@ -320,11 +305,9 @@ class ChatService:
 
         优先使用已提取的文本，否则使用文档提取器实时解析。
         """
-        # 1. 优先使用已提取的文本
         if hasattr(resource, "extracted_text") and resource.extracted_text:
             return resource.extracted_text
 
-        # 2. 使用文档提取器实时解析
         from src.knowledge.infrastructure.external.document_loader import (
             DocumentLoader,
         )
@@ -337,16 +320,14 @@ class ChatService:
             user_input: str,
             task_id: str | None = None,
     ) -> None:
-        """持久化用户消息（只保存纯文本）
+        """持久化用户消息（含附件引用信息）
 
-        根据分级缓存策略：
-        - 用户消息只保存纯文本内容
-        - 资源引用、知识库范围等元数据存储在 task.extra
-        - PromptBuilder 从 task.extra 动态构建上下文
+        附件信息已通过 _build_enriched_user_input 嵌入到 user_input 中，
+        随消息历史自然流转，跨任务可见。
 
         Args:
             conversation_id: 会话ID
-            user_input: 用户输入的纯文本
+            user_input: 包含附件信息的用户输入
             task_id: 关联的任务ID
         """
         user_message = ChatMessage.user(user_input)
@@ -398,15 +379,13 @@ class ChatService:
     ):
         """准备Agent任务
 
-        根据分级缓存策略：
-        - 消息历史只包含纯文本
-        - 资源引用、知识库范围等元数据已存储在 task.extra
-        - PromptBuilder 会从 task.extra 读取并动态构建任务上下文
+        附件信息已嵌入到用户消息中（通过 _build_enriched_user_input），
+        随消息历史自然流转，无需从 task.extra 动态构建。
 
         Args:
             task_id: 任务ID
             conversation_id: 会话ID
-            user_input: 用户输入（如果为空，说明消息已在历史中）
+            user_input: 包含附件信息的用户输入（如果为空，说明消息已在历史中）
             messages: 消息历史
 
         Returns:
@@ -414,17 +393,12 @@ class ChatService:
         """
         from src.agent_core.agent.domain.task import AgentTask
 
-        # 如果user_input为空，说明消息已经在历史中（如恢复任务时）
         if user_input:
-            # 构建用户消息（只包含纯文本）
             user_message = ChatMessage.user(user_input)
-            # 组合消息历史
             all_messages = messages + [user_message]
         else:
-            # 直接使用现有消息历史
             all_messages = messages
 
-        # 创建任务（不再传递 resource_ids 和 scope）
         task = AgentTask.create(
             task_id=task_id,
             conversation_id=conversation_id,
