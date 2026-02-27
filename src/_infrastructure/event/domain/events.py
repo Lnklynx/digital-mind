@@ -79,11 +79,13 @@ class ToolResultData(BaseModel):
     tool_input: Dict[str, Any] = Field(..., description="工具输入参数")
     tool_output: str = Field(..., description="工具输出结果")
     browser_frame: Optional[BrowserFrameData] = Field(default=None, description="浏览器截图帧（browser_use工具专用）")
+    generated_images: Optional[List[str]] = Field(default=None, description="生成的图像 URL 列表（generate_image 工具专用，供前端预览）")
 
 
 class UserMessageData(BaseModel):
     """用户消息数据"""
     content: str = Field(..., description="用户消息内容")
+    resource_ids: Optional[List[str]] = Field(default=None, description="附带的资源 ID 列表，供前端预览")
 
 
 class UserInputRequestData(BaseModel):

@@ -37,3 +37,4 @@ class ToolResult(BaseModel):
     pending_user_input: Optional[PendingUserInput] = None
     skip_compression: bool = False
     browser_frame: Optional[BrowserFrameData] = None
+    images: Optional[list[str]] = None  # 生成的图像 URL 列表（如 generate_image 工具）
