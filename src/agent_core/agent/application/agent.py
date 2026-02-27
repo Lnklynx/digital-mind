@@ -149,7 +149,8 @@ class Agent:
                     tool_call_id: str,
                     args: dict,
                     output: str,
-                    browser_frame=None
+                    browser_frame=None,
+                    generated_images=None,
             ) -> None:
                 await agent._emit_event(
                     task_id,
@@ -163,6 +164,7 @@ class Agent:
                             tool_input=args,
                             tool_output=output,
                             browser_frame=browser_frame,
+                            generated_images=generated_images if generated_images else None,
                         ),
                     ),
                 )

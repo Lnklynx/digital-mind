@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from src._infrastructure.llm import LLMRequest
 from src._shared.domain import ChatMessage
 from src._shared.domain.messages import ContentType
+from src._shared.kernel.context_var import user_info
 from src._shared.tracing import traceable
 from src._shared.utils.logger import get_logger
 from src.agent_core.agent.domain.execution_state import ExecutionState
@@ -47,12 +48,13 @@ class AgentExecutor:
         logger.info(f"AgentExecutor开始执行任务: {task.task_id}")
 
         # 构建 Prompt 缓存（局部变量，生命周期 = 本次执行）
+        user_id = user_info.get().user_id
         current_query = task.messages[-1].content if task.messages else ""
         prompt_cache = await services.prompt_builder.build_prompt_cache(
             base_prompt=self._config.system_prompt,
             current_query=current_query,
             task_id=task.task_id,
-            user_id=None,
+            user_id=user_id,
             enable_memory=self._config.features.enable_memory,
         )
         logger.info(f"Prompt 缓存已构建 | task_id: {task.task_id}")
@@ -252,6 +254,7 @@ class AgentExecutor:
 
             logger.info(f"执行工具: {tool_name} | call_id: {tool_call_id}")
             browser_frame = None
+            generated_images = []
             try:
                 tool = services.tool_registry.get(tool_name)
                 if not tool:
@@ -267,6 +270,7 @@ class AgentExecutor:
                 # 提取输出和元数据
                 output = result.output or ""
                 browser_frame = result.browser_frame
+                generated_images = getattr(result, "images", None) or []
                 if result.pending_user_input:
                     pending = ToolPendingUserInput(
                         tool_call_id=result.pending_user_input.tool_call_id,
@@ -319,7 +323,7 @@ class AgentExecutor:
                 is_compressed = False
 
             # 发送工具结束事件
-            await self._emit(callbacks, CallbackEvent.TOOL_END, task_id, tool_name, tool_call_id, tool_args, output, browser_frame)
+            await self._emit(callbacks, CallbackEvent.TOOL_END, task_id, tool_name, tool_call_id, tool_args, output, browser_frame, generated_images)
 
             # 构建tool消息，如果是压缩后的结果则标记为 TOOL_SUMMARY
             content_type = ContentType.TOOL_SUMMARY if is_compressed else ContentType.ORIGINAL
