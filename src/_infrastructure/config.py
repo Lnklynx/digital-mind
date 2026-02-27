@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     vision_api_key: str = ""  # 为空时使用 qwen_api_key
 
     # 图像生成模型配置
-    imagegen_model: str = "wanx-v1"  # 默认使用通义万相
+    imagegen_model: str = "wan2.6-t2i"  # 默认使用通义万相
     imagegen_api_key: str = ""  # 为空时使用 qwen_api_key
 
     # 向量数据库
