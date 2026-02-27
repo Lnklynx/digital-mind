@@ -103,9 +103,14 @@ class QwenVision(BaseVision):
                     content_text = msg_content
                 elif isinstance(msg_content, list):
                     # 提取文本内容
+                    # DashScope 响应格式可能是:
+                    # - [{"type": "text", "text": "..."}] (标准格式)
+                    # - [{"text": "..."}] (简化格式)
                     for item in msg_content:
-                        if isinstance(item, dict) and item.get("type") == "text":
-                            content_text += item.get("text", "")
+                        if isinstance(item, dict):
+                            # 优先检查 text 字段（兼容两种格式）
+                            if "text" in item:
+                                content_text += item["text"]
                         elif isinstance(item, str):
                             content_text += item
             elif "text" in output:
