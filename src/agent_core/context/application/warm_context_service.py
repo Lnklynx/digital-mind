@@ -187,7 +187,7 @@ class WarmContextService:
         if source == "upload":
             return "upload"
         source_map = {
-            "fetch_url": "web",
+            "web_fetch": "web",
             "search_web": "web",
             "file_read": "file",
             "shell": "shell",

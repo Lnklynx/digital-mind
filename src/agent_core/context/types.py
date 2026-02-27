@@ -14,7 +14,7 @@ class ContextTier(str, Enum):
 # 不同工具使用不同的压缩阈值和输出长度
 # 参考 Claude 的配置，放宽阈值以保留更多原始信息
 TOOL_COMPRESSION_CONFIG: dict[str, dict] = {
-    "fetch_url": {
+    "web_fetch": {
         "threshold": 2000,
         "prompt": "保留网页核心内容，包括标题、关键段落和重要链接",
         "max_output": 800,
@@ -126,7 +126,7 @@ class WarmContent(BaseModel):
         if not source_tool:
             return None
         tool_source_map = {
-            "fetch_url": "web",
+            "web_fetch": "web",
             "search_web": "web",
             "file_read": "file",
             "shell": "shell",
@@ -169,7 +169,7 @@ class WarmContent(BaseModel):
             if ext in ext_format_map:
                 return ext_format_map[ext]
 
-        if source_tool in ("fetch_url", "search_web"):
+        if source_tool in ("web_fetch", "search_web"):
             sample = content[:500].lower()
             if "<html" in sample or "<!doctype" in sample:
                 return "HTML"
