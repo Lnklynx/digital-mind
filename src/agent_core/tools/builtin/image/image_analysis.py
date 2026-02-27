@@ -146,21 +146,22 @@ class ImageAnalysisTool(Tool):
         """从存储服务获取资源的 base64 编码数据
 
         Args:
-            resource_id: 资源 ID
+            resource_id: 资源 ID（资源表中的 file_id，非 OSS key）
 
         Returns:
             资源的 base64 编码字符串，如果获取失败返回 None
         """
         try:
-            from src._infrastructure.storage import get_minio_storage
-            storage = get_minio_storage()
+            from src.resource.application.resource_service import resource_service
 
-            # 获取文件字节数据
-            file_data = storage.get_object(resource_id)
+            # 先通过 resource_id 查询资源记录，获取 storage_key
+            resource = await resource_service.get_resource(resource_id)
+            if not resource:
+                logger.error(f"[ImageAnalysisTool] 资源不存在 | resource_id={resource_id}")
+                return None
 
-            # 转换为 base64 编码
-            base64_data = base64.b64encode(file_data).decode('utf-8')
-
+            # 通过资源服务获取 base64 编码（内部使用 storage_key 访问存储）
+            base64_data = resource_service.get_content_base64(resource)
             return base64_data
         except Exception as e:
             logger.error(f"[ImageAnalysisTool] 获取资源 base64 失败 | resource_id={resource_id}, error={str(e)}")
