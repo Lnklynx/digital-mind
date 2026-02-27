@@ -158,7 +158,7 @@ class ToolCreateRequest(BaseModel):
     name: str = Field(..., description="工具唯一标识符")
     display_name: str = Field(..., description="工具显示名称")
     description: str = Field(..., description="工具描述")
-    tool_type: str = Field(..., description="工具类型：api/mcp/system/function")
+    tool_type: str = Field(..., description="工具类型：mcp/system/function（自定义 API 工具已不再支持）")
     input_schema: dict = Field(..., description="输入参数 Schema (JSON Schema)")
     config: dict = Field(default_factory=dict, description="工具类型特定配置")
     auth_type: str = Field(default="none", description="认证类型：none/bearer/basic/api_key")

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 
 from src._interfaces.api.schemas.request import (
     ToolCreateRequest,
@@ -8,9 +8,9 @@ from src._interfaces.api.schemas.request import (
 )
 from src._shared.kernel.context_var import user_info
 from src._shared.kernel.responses import success_response
+from src._shared.utils.logger import get_logger
 from src.agent_core.tools.application.tool_service import tool_service
 from src.agent_core.tools.infrastructure.models import ToolType, ToolAuthType
-from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
@@ -60,12 +60,18 @@ async def get_tool_detail(
 async def create_tool(
         tool_in: ToolCreateRequest,
 ):
-    """创建新工具"""
+    """创建新工具（仅支持 MCP 类型，自定义 API 工具已不再支持）"""
     try:
         tool_type = ToolType(tool_in.tool_type)
         auth_type = ToolAuthType(tool_in.auth_type)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=f"无效的工具类型或认证类型: {e}")
+
+    if tool_type == ToolType.API:
+        raise HTTPException(
+            status_code=400,
+            detail="自定义 API 工具已不再支持，请使用 MCP 或内置系统工具",
+        )
 
     try:
         user_id = user_info.get().user_id

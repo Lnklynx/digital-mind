@@ -5,8 +5,10 @@ from typing import Optional
 
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
-from ..core.tool import Tool
-from ..context import ToolResult
+
+from ...context import ToolResult
+from ...core.tool import Tool
+from ._file_utils import validate_sandbox_path
 
 logger = get_logger(__name__)
 
@@ -50,29 +52,6 @@ Constraints:
         "required": ["path"]
     }
 
-    def _validate_path(self, path: str) -> tuple[bool, str]:
-        """验证文件路径
-
-        Args:
-            path: 文件路径
-
-        Returns:
-            (是否有效, 规范化后的路径)
-        """
-        # 移除开头的 /
-        path = path.lstrip('/')
-
-        # 检查是否包含 ..（防止目录遍历）
-        if '..' in path:
-            raise ValueError("路径不能包含 '..'")
-
-        # 如果不是以 home/workspace 开头，添加前缀
-        if not path.startswith('home/workspace/'):
-            path = f"home/workspace/{path}"
-
-        # 返回绝对路径
-        return True, f"/{path}"
-
     async def execute(
             self,
             path: str,
@@ -82,11 +61,11 @@ Constraints:
             **kwargs
     ) -> ToolResult:
         """读取文件内容"""
-        logger.info(f"读取文件 | conversation={_conversation_id}, path={path}")
+        logger.info(f"[ReadFileTool] 读取文件 | path={path}")
 
         try:
             # 验证路径
-            _, normalized_path = self._validate_path(path)
+            _, normalized_path = validate_sandbox_path(path)
 
             sandbox_service = await SandboxCompositionRoot.get_service()
 

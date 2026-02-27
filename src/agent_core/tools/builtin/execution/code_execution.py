@@ -4,8 +4,10 @@ from typing import Optional
 
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
-from ..core.tool import Tool
-from ..context import ToolResult
+
+from ...context import ToolResult
+from ...core.tool import Tool
+from ._execution_utils import build_execution_raw_output, format_execution_output
 
 logger = get_logger(__name__)
 
@@ -95,20 +97,13 @@ PYTHON_CODE_EOF"""
                 allow_network=False,
             )
 
-            output = result.stdout or "(无输出)" if result.success else f"[错误] {result.error or '执行失败'}"
-            if result.stderr:
-                output += f"\n[stderr] {result.stderr}"
-
             return ToolResult(
-                output=output,
-                raw_output=json.dumps({
-                    "success": result.success,
-                    "stdout": result.stdout,
-                    "stderr": result.stderr,
-                    "execution_time": result.execution_time,
-                    "error": result.error,
-                    "exec_dir": exec_dir,
-                }, ensure_ascii=False)
+                output=format_execution_output(result),
+                raw_output=build_execution_raw_output(
+                    result,
+                    execution_time=result.execution_time,
+                    exec_dir=exec_dir,
+                ),
             )
 
         except Exception as e:

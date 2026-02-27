@@ -141,12 +141,21 @@ class ChatService:
                 messages=messages,
             )
 
-            # 6. 获取全局服务
+            # 6. 获取配置并构建请求级工具注册表（内置 + 用户 MCP 工具）
+            config = await agent_config_repo.get_or_default(agent_id)
+            user_id = await self._resolve_user_id(conversation_id)
             from src.agent_core.agent.infrastructure.protocols import ExecutionServices
-            services = ExecutionServices.from_globals()
+            from src.agent_core.tools.application.tool_registry_factory import (
+                build_request_registry,
+            )
+
+            tool_registry = await build_request_registry(
+                builtin_filter=config.builtin_tools,
+                user_id=user_id,
+            )
+            services = ExecutionServices.from_request(tool_registry)
 
             # 7. 创建并执行 Agent
-            config = await agent_config_repo.get_or_default(agent_id)
             agent = Agent(config)
             result = await agent.run(agent_task, services)
 
@@ -164,6 +173,18 @@ class ChatService:
             )
             await self._cleanup_sandbox_if_bound(conversation_id)
             await self._handle_task_error(task_id, e)
+
+    async def _resolve_user_id(self, conversation_id: str) -> str:
+        """解析 user_id：conversation.user_id > 请求上下文 > 默认值"""
+        conv = await self._conversation_service.get_by_id(conversation_id)
+        if conv and conv.user_id:
+            return conv.user_id
+        try:
+            from src._shared.kernel.context_var import get_current_user_id
+            return get_current_user_id()
+        except Exception:
+            from src._shared.kernel.context_var import DEFAULT_USER_ID
+            return DEFAULT_USER_ID
 
     async def _bind_resources(self, conversation_id: str, resource_ids: list[str]) -> None:
         """绑定资源到会话"""

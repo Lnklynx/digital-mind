@@ -1,134 +1,34 @@
 """内置工具模块"""
-from .ask_user import AskUserTool
-from .context_retrieve import ContextRetrieveTool
-from .kb_search import KnowledgeBaseSearchTool
-from .save_to_kb import SaveToKnowledgeBaseTool
-from .web_search import WebSearchTool
-from .web_fetch import WebFetchTool
-from .code_execution import CodeExecutionTool
-from .shell_execution import ShellExecutionTool
-from .browser_use import BrowserUseTool
-from .exa_search import ExaSearchTool
-from .tavily_search import TavilySearchTool
-from .you_search import YouSearchTool
-from .file_read import ReadFileTool
-from .file_write import WriteFileTool
-from .image_analysis import ImageAnalysisTool
-from .image_generation import ImageGenerationTool
-from .resource_read import ReadResourceTool
+from .interaction import AskUserTool
+from .search import WebSearchTool, ExaSearchTool, TavilySearchTool, YouSearchTool
+from .web import WebFetchTool
+from .execution import CodeExecutionTool, ShellExecutionTool, BrowserUseTool
+from .file import ReadFileTool, WriteFileTool, ReadResourceTool
+from .knowledge import KnowledgeBaseSearchTool, SaveToKnowledgeBaseTool
+from .context import ContextRetrieveTool
+from .image import ImageAnalysisTool, ImageGenerationTool
 
-# ============================================================================
-# 交互类工具 (Interaction Tools)
-# ============================================================================
-INTERACTION_TOOLS = [
+BUILTIN_TOOLS = [
     AskUserTool,
+    WebSearchTool,
+    ExaSearchTool,
+    TavilySearchTool,
+    YouSearchTool,
+    KnowledgeBaseSearchTool,
+    WebFetchTool,
+    CodeExecutionTool,
+    ShellExecutionTool,
+    BrowserUseTool,
+    ReadFileTool,
+    WriteFileTool,
+    ReadResourceTool,
+    SaveToKnowledgeBaseTool,
+    ContextRetrieveTool,
+    ImageAnalysisTool,
+    ImageGenerationTool,
 ]
 
-# ============================================================================
-# 搜索类工具 (Search Tools)
-# ============================================================================
-SEARCH_TOOLS = [
-    WebSearchTool,  # search_web - 传统搜索
-    ExaSearchTool,  # search_exa - 神经搜索
-    TavilySearchTool,  # search_tavily - AI 答案搜索
-    YouSearchTool,  # search_you - 统一搜索
-    KnowledgeBaseSearchTool,  # search_kb - 知识库搜索
-]
-
-# ============================================================================
-# 网络类工具 (Web Tools)
-# ============================================================================
-WEB_TOOLS = [
-    WebFetchTool,  # fetch_url - 获取 URL 内容
-]
-
-# ============================================================================
-# 执行类工具 (Execution Tools)
-# ============================================================================
-EXECUTION_TOOLS = [
-    CodeExecutionTool,  # execute_code - Python 代码执行
-    ShellExecutionTool,  # execute_shell - Shell 命令执行
-    BrowserUseTool,  # automate_browser - 浏览器自动化
-]
-
-# ============================================================================
-# 文件操作类工具 (File Operation Tools)
-# ============================================================================
-FILE_TOOLS = [
-    ReadFileTool,  # read_file - 读取文件
-    WriteFileTool,  # write_file - 写入文件
-    ReadResourceTool,  # read_resource - 读取资源
-]
-
-# ============================================================================
-# 知识库类工具 (Knowledge Base Tools)
-# ============================================================================
-KNOWLEDGE_BASE_TOOLS = [
-    KnowledgeBaseSearchTool,  # search_kb - 搜索知识库
-    SaveToKnowledgeBaseTool,  # save_to_kb - 保存到知识库
-]
-
-# ============================================================================
-# 上下文类工具 (Context Tools)
-# ============================================================================
-CONTEXT_TOOLS = [
-    ContextRetrieveTool,  # retrieve_context - 检索外部上下文
-]
-
-# ============================================================================
-# 图像类工具 (Image Tools)
-# ============================================================================
-IMAGE_TOOLS = [
-    ImageAnalysisTool,  # analyze_image - 图像分析/识图
-    ImageGenerationTool,  # generate_image - 图像生成/生图
-]
-
-# 所有工具
-BUILTIN_TOOLS = (
-        INTERACTION_TOOLS +
-        SEARCH_TOOLS +
-        WEB_TOOLS +
-        EXECUTION_TOOLS +
-        FILE_TOOLS +
-        KNOWLEDGE_BASE_TOOLS +
-        CONTEXT_TOOLS +
-        IMAGE_TOOLS
-)
-
-# 工具名称映射（使用新名称）
-TOOL_NAME_MAP = {
-    # 交互类
-    "ask_user": AskUserTool,
-
-    # 搜索类
-    "search_web": WebSearchTool,
-    "search_exa": ExaSearchTool,
-    "search_tavily": TavilySearchTool,
-    "search_you": YouSearchTool,
-    "search_kb": KnowledgeBaseSearchTool,
-
-    # 网络类
-    "fetch_url": WebFetchTool,
-
-    # 执行类
-    "execute_code": CodeExecutionTool,
-    "execute_shell": ShellExecutionTool,
-    "automate_browser": BrowserUseTool,
-
-    # 文件操作类
-    "read_file": ReadFileTool,
-    "write_file": WriteFileTool,
-    "read_resource": ReadResourceTool,
-    # 知识库类
-    "save_to_kb": SaveToKnowledgeBaseTool,
-
-    # 上下文类
-    "retrieve_context": ContextRetrieveTool,
-
-    # 图像类
-    "analyze_image": ImageAnalysisTool,
-    "generate_image": ImageGenerationTool,
-}
+TOOL_NAME_MAP = {cls.name: cls for cls in BUILTIN_TOOLS}
 
 __all__ = [
     "AskUserTool",
@@ -149,13 +49,5 @@ __all__ = [
     "ImageAnalysisTool",
     "ImageGenerationTool",
     "BUILTIN_TOOLS",
-    "INTERACTION_TOOLS",
-    "SEARCH_TOOLS",
-    "WEB_TOOLS",
-    "EXECUTION_TOOLS",
-    "FILE_TOOLS",
-    "KNOWLEDGE_BASE_TOOLS",
-    "CONTEXT_TOOLS",
-    "IMAGE_TOOLS",
     "TOOL_NAME_MAP",
 ]

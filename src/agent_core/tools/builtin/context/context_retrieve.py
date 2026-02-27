@@ -1,10 +1,16 @@
 """
 ContextRetrieveTool - 外部上下文检索工具
+
 用于检索存储在 Warm Context 中的大型内容（工具输出、附件、网页源码等）
 """
-from src.agent_core.tools.core.tool import Tool
-from src.agent_core.tools.context import ToolResult
+
+from src._shared.utils.logger import get_logger
 from src.agent_core.context.types import WarmContent
+
+from ...context import ToolResult
+from ...core.tool import Tool
+
+logger = get_logger(__name__)
 
 
 class ContextRetrieveTool(Tool):
@@ -79,7 +85,7 @@ Usage examples:
         from src.agent_core.context.application import context_service
         self._context_service = context_service
 
-    async def execute(self, _conversation_id: str = None, **kwargs) -> str | ToolResult:
+    async def execute(self, _conversation_id: str = None, **kwargs) -> ToolResult:
         action = kwargs.get("action")
         if not action:
             return ToolResult(output="错误: 缺少必需参数 'action'")
@@ -113,6 +119,7 @@ Usage examples:
                 return ToolResult(output=f"错误: 未知操作类型 '{action}'")
 
         except Exception as e:
+            logger.error(f"[retrieve_context] 执行异常: {e}", exc_info=True)
             return ToolResult(output=f"执行异常: {str(e)}")
 
     async def _do_list(self, uid: str) -> ToolResult:

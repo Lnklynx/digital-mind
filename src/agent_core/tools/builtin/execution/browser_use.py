@@ -16,8 +16,8 @@ from urllib.parse import urlparse
 
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
-from ..core.tool import Tool
-from ..context import ToolResult
+from ...context import ToolResult
+from ...core.tool import Tool
 
 logger = get_logger(__name__)
 
@@ -467,6 +467,7 @@ Limitations:
             return ToolResult(output=f"未知操作: {action}")
 
         return await handler(
+            conversation_id=_conversation_id or "",
             url=url,
             selector=selector,
             text=text,
@@ -506,6 +507,7 @@ Limitations:
 
     async def _execute_with_retry(
             self,
+            conversation_id: str,
             action_name: str,
             action_code: str,
             timeout: int,
@@ -515,7 +517,7 @@ Limitations:
         last_result: dict = {"success": False, "data": None, "error": "未执行"}
         for attempt in range(max_retries + 1):
             attempts = attempt + 1
-            exec_result = await self._execute_cdp_script(action_code, timeout)
+            exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout)
             last_result = exec_result
             if exec_result.get("success"):
                 return exec_result, attempts
@@ -622,7 +624,9 @@ result["data"] = {{
             logger.warning(f"生成浏览器帧失败: {e}")
             return None
 
-    async def _diagnose_click_failure(self, selector: str, timeout: int = 5) -> Dict[str, Any]:
+    async def _diagnose_click_failure(
+            self, conversation_id: str, selector: str, timeout: int = 5
+    ) -> Dict[str, Any]:
         """点击失败诊断"""
         diagnosis = {"root_cause": "未知", "suggestions": []}
         action_code = f'''
@@ -663,7 +667,7 @@ else:
 
 result["data"] = diagnosis
 '''
-        exec_result = await self._execute_cdp_script(action_code, timeout + 5)
+        exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout + 5)
         if exec_result.get("success"):
             return exec_result.get("data") or diagnosis
         return diagnosis
@@ -710,7 +714,7 @@ except:
 
 result["data"] = {{"url": page.url, "title": await page.title()}}
 '''
-        exec_result = await self._execute_cdp_script(action_code, timeout + 30)
+        exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout + 30)
         navigate_time = time.time() - total_start
 
         if exec_result["success"]:
@@ -789,7 +793,7 @@ result["data"] = {{
 }}
 '''
 
-        exec_result = await self._execute_cdp_script(action_code, timeout + 30)
+        exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout + 30)
         screenshot_time = time.time() - total_start
 
         if not exec_result["success"]:
@@ -857,8 +861,12 @@ result["data"] = {{
             return ToolResult(output=f"截图上传失败: {str(e)}")
 
     async def _handle_click(
+            self,
             conversation_id: str,
-            self, selector: Optional[str] = None, timeout: int = 10, push_frame: Optional[bool] = None, **kwargs
+            selector: Optional[str] = None,
+            timeout: int = 10,
+            push_frame: Optional[bool] = None,
+            **kwargs,
     ) -> ToolResult:
         """处理点击操作"""
         if not selector:
@@ -892,6 +900,7 @@ else:
     result["data"] = {{"selector": selector, "clicked": True}}
 '''
         exec_result, attempts = await self._execute_with_retry(
+            conversation_id=conversation_id,
             action_name="click",
             action_code=action_code,
             timeout=timeout + 10,
@@ -906,7 +915,7 @@ else:
                 browser_frame = await self._capture_frame(conversation_id=conversation_id)
             return ToolResult(output=f"点击成功: {selector} (尝试 {attempts} 次)", browser_frame=browser_frame)
         else:
-            diagnosis = await self._diagnose_click_failure(selector)
+            diagnosis = await self._diagnose_click_failure(conversation_id, selector)
             suggestions = diagnosis.get("suggestions") or []
             suggestion_text = "\n建议:\n- " + "\n- ".join(suggestions) if suggestions else ""
             return ToolResult(output=f"点击失败: {exec_result['error']}{suggestion_text}")
@@ -958,6 +967,7 @@ else:
     result["data"] = {{"selector": selector, "text": text_value}}
 '''
         exec_result, attempts = await self._execute_with_retry(
+            conversation_id=conversation_id,
             action_name="type",
             action_code=action_code,
             timeout=timeout + 10,
@@ -986,7 +996,7 @@ selector = {js_literal(selector)}
 element = await page.wait_for_selector(selector, timeout={timeout * 1000})
 result["data"] = {{"selector": selector, "found": element is not None}}
 '''
-        exec_result = await self._execute_cdp_script(action_code, timeout + 30)
+        exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout + 30)
 
         if exec_result["success"]:
             # wait 默认不推送帧（等待不改变页面）
@@ -1006,7 +1016,11 @@ result["data"] = {{"selector": selector, "found": element is not None}}
         return text.strip()
 
     async def _handle_get_text(
-            self, selector: Optional[str] = None, timeout: int = 10, **kwargs
+            self,
+            conversation_id: str,
+            selector: Optional[str] = None,
+            timeout: int = 10,
+            **kwargs,
     ) -> ToolResult:
         """处理获取文本操作"""
         if not selector:
@@ -1024,7 +1038,7 @@ else:
     result["success"] = False
     result["error"] = "元素未找到: " + selector
 '''
-        exec_result = await self._execute_cdp_script(action_code, timeout + 10)
+        exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout + 10)
 
         if exec_result["success"]:
             data = exec_result["data"] or {}
@@ -1035,7 +1049,11 @@ else:
             return ToolResult(output=f"获取文本失败: {exec_result['error']}")
 
     async def _handle_get_html(
-            self, selector: Optional[str] = None, timeout: int = 10, **kwargs
+            self,
+            conversation_id: str,
+            selector: Optional[str] = None,
+            timeout: int = 10,
+            **kwargs,
     ) -> ToolResult:
         """处理获取 HTML 操作"""
         if not selector:
@@ -1052,7 +1070,7 @@ else:
     result["success"] = False
     result["error"] = "元素未找到: " + selector
 '''
-        exec_result = await self._execute_cdp_script(action_code, timeout + 10)
+        exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout + 10)
 
         if exec_result["success"]:
             data = exec_result["data"] or {}
@@ -1076,7 +1094,7 @@ script = {js_literal(script)}
 js_result = await page.evaluate(script)
 result["data"] = {{"result": js_result}}
 '''
-        exec_result = await self._execute_cdp_script(action_code, timeout + 30)
+        exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout + 30)
 
         if exec_result["success"]:
             data = exec_result["data"] or {}
@@ -1164,7 +1182,7 @@ except Exception as e:
     result["error"] = str(e)
 '''
 
-        exec_result = await self._execute_cdp_script(action_code, timeout + 10)
+        exec_result = await self._execute_cdp_script(conversation_id, action_code, timeout + 10)
 
         if exec_result["success"]:
             data = exec_result.get("data", {})
@@ -1249,6 +1267,7 @@ except Exception as e:
 '''
 
         exec_result, attempts = await self._execute_with_retry(
+            conversation_id=conversation_id,
             action_name="select_dropdown",
             action_code=action_code,
             timeout=timeout + 10,
@@ -1324,6 +1343,7 @@ except Exception as e:
 '''
 
         exec_result, attempts = await self._execute_with_retry(
+            conversation_id=conversation_id,
             action_name="search_and_click",
             action_code=action_code,
             timeout=timeout + 10,

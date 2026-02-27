@@ -43,10 +43,9 @@ class ExecutionServices:
     conversation_service: "ConversationService"
 
     @classmethod
-    def from_globals(cls) -> "ExecutionServices":
-        """从全局单例创建 ExecutionServices"""
+    def from_request(cls, tool_registry: "ToolRegistry") -> "ExecutionServices":
+        """从请求级 tool_registry 创建 ExecutionServices（支持内置 + MCP 工具）"""
         from src._infrastructure.llm import model_client
-        from src.agent_core.tools.core import tool_registry
         from src.agent_core.agent.infrastructure.prompt_builder import prompt_builder
         from src.agent_core.context.application import context_service
         from src.conversation.application.task_service import task_application_service

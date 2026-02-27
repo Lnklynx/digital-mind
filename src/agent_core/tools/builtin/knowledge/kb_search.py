@@ -1,8 +1,12 @@
 """知识库检索工具"""
+
+import json
+
 from src._shared.utils.logger import get_logger
 from src.knowledge.infrastructure.engine.retriever import base_retrieval_service
-from ..context import ToolResult
-from ..core.tool import Tool
+
+from ...context import ToolResult
+from ...core.tool import Tool
 
 logger = get_logger(__name__)
 
@@ -54,7 +58,7 @@ Features:
         search_scope = {}
         mode = search_scope.get("mode", "auto")
 
-        logger.info(f"[KnowledgeSearchTool] query='{query}' mode={mode} search_scope={search_scope}")
+        logger.info(f"[search_kb] 开始检索 | query='{query}', mode={mode}")
 
         try:
 
@@ -73,16 +77,14 @@ Features:
                     "content": res.content,
                     "score": res.score,
                     "metadata": res.metadata,
-                    "source_id": res.document_id
+                    "source_id": res.document_id,
                 }
                 for res in results
             ]
-
-            import json
             return ToolResult(
                 output=json.dumps({"results": formatted, "count": len(formatted)}, ensure_ascii=False)
             )
 
         except Exception as e:
-            logger.error(f"[KnowledgeSearchTool] Error: {e}", exc_info=True)
+            logger.error(f"[search_kb] 检索失败: {e}", exc_info=True)
             return ToolResult(output=f"检索失败: {str(e)}")

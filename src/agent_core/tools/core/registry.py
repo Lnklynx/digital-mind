@@ -16,14 +16,29 @@ class ToolRegistry:
     1. 注册工具
     2. 获取工具（支持按名称过滤）
     3. 转换为LangGraph可用的格式
+
+    支持两种初始化方式：
+    - 无参：注册全部内置工具（全局单例用）
+    - builtin_filter：仅注册指定名称的内置工具（请求级用，空列表表示全部）
     """
 
-    def __init__(self):
-        """初始化工具注册表"""
+    def __init__(self, builtin_filter: list[str] | None = None):
+        """初始化工具注册表
+
+        Args:
+            builtin_filter: 内置工具名称列表，None 或空表示全部；非空则仅注册列表中的工具
+        """
         self._tools: dict[str, Tool] = {}
-        for tool_cls in BUILTIN_TOOLS:
-            tool = tool_cls()
-            self._tools[tool.name] = tool
+        if builtin_filter is None or len(builtin_filter) == 0:
+            for tool_cls in BUILTIN_TOOLS:
+                tool = tool_cls()
+                self._tools[tool.name] = tool
+        else:
+            name_to_cls = {tool_cls.name: tool_cls for tool_cls in BUILTIN_TOOLS}
+            for name in builtin_filter:
+                if name in name_to_cls:
+                    tool = name_to_cls[name]()
+                    self._tools[tool.name] = tool
 
     def register(self, tool: Tool) -> None:
         """注册工具
@@ -127,7 +142,3 @@ class ToolRegistry:
     def __contains__(self, name: str) -> bool:
         """支持 'tool_name' in registry 语法"""
         return name in self._tools
-
-
-# 全局单例
-tool_registry = ToolRegistry()

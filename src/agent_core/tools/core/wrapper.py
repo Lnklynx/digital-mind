@@ -17,7 +17,7 @@ class CustomToolWrapper(Tool):
     """自定义工具包装器
 
     将 AgentTool（数据库模型）包装为 Tool 接口。
-    根据工具类型（API/MCP）使用对应的适配器执行。
+    根据工具类型（MCP）使用对应的适配器执行。
     """
 
     def __init__(self, agent_tool: AgentTool):
@@ -27,7 +27,7 @@ class CustomToolWrapper(Tool):
             agent_tool: 数据库中的工具配置
         """
         self._agent_tool = agent_tool
-        self._adapter = self._create_adapter()
+        self._adapter = self._adapter()
 
     @property
     def name(self) -> str:
@@ -46,18 +46,15 @@ class CustomToolWrapper(Tool):
     def category(self) -> str:
         return "custom"
 
-    def _create_adapter(self):
-        """根据工具类型创建对应的适配器"""
+    def _adapter(self):
+        """根据工具类型创建对应的适配器（仅支持 MCP）"""
         tool_type = self._agent_tool.tool_type
 
-        if tool_type == ToolType.API:
-            from src.agent_core.tools.adapter.http_tool_adapter import HttpToolAdapter
-            return HttpToolAdapter()
-        elif tool_type == ToolType.MCP:
+        if tool_type == ToolType.MCP:
             from src.agent_core.tools.adapter.mcp_tool_adapter import McpToolAdapter
             return McpToolAdapter()
         else:
-            logger.warning(f"不支持的工具类型: {tool_type}")
+            logger.warning(f"不支持的工具类型: {tool_type}，当前仅支持 MCP 和内置系统工具")
             return None
 
     async def execute(self, **kwargs) -> ToolResult:
@@ -71,26 +68,18 @@ class CustomToolWrapper(Tool):
         """
         # 过滤掉内部参数，只保留工具实际需要的参数
         kwargs.pop("ctx", None)
-
         if not self._adapter:
             return ToolResult(output=f"错误: 工具类型 '{self._agent_tool.tool_type}' 不支持")
-
-        request = ToolExecutionRequest(
-            tool_name=self.name,
-            arguments=kwargs,
-        )
-
         try:
-            response: ToolExecutionResponse = await self._adapter.execute(
-                self._agent_tool,
-                request,
+            request = ToolExecutionRequest(
+                tool_name=self.name,
+                arguments=kwargs,
             )
-
+            response: ToolExecutionResponse = await self._adapter.execute(self._agent_tool, request, )
             if response.status == "success":
                 return ToolResult(output=response.content or "")
             else:
                 return ToolResult(output=f"工具执行失败: {response.error_message}")
-
         except Exception as e:
             logger.error(f"执行自定义工具失败: {self.name} | error: {e}", exc_info=True)
             return ToolResult(output=f"工具执行异常: {str(e)}")

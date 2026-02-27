@@ -1,12 +1,13 @@
 """Shell 执行工具 - 在沙箱环境中执行 Shell 命令"""
 
-import json
 from typing import Optional
 
 from src._shared.utils.logger import get_logger
 from src.sandbox.infrastructure.composition_root import SandboxCompositionRoot
-from ..core.tool import Tool
-from ..context import ToolResult
+
+from ...context import ToolResult
+from ...core.tool import Tool
+from ._execution_utils import build_execution_raw_output, format_execution_output
 
 logger = get_logger(__name__)
 
@@ -91,19 +92,12 @@ Constraints:
                 allow_network=allow_network,
             )
 
-            output = result.stdout or "(无输出)" if result.success else f"[错误] {result.error or '执行失败'}"
-            if result.stderr:
-                output += f"\n[stderr] {result.stderr}"
-
             return ToolResult(
-                output=output,
-                raw_output=json.dumps({
-                    "success": result.success,
-                    "stdout": result.stdout,
-                    "stderr": result.stderr,
-                    "error": result.error,
-                    "working_dir": abs_working_dir if working_dir else "/home/workspace",
-                }, ensure_ascii=False)
+                output=format_execution_output(result),
+                raw_output=build_execution_raw_output(
+                    result,
+                    working_dir=abs_working_dir if working_dir else "/home/workspace",
+                ),
             )
         except Exception as e:
             logger.error(f"命令执行异常: {e}")

@@ -1,9 +1,10 @@
 """保存对话内容到知识库的工具"""
+
 from __future__ import annotations
 
 import json
 import re
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
 from src._infrastructure.database import async_session
 from src._infrastructure.llm import LLMRequest
@@ -12,11 +13,12 @@ from src._shared.domain import ChatMessage
 from src._shared.kernel.context_var import get_current_user_id
 from src._shared.utils.logger import get_logger
 from src.conversation import convo_service
-from src.knowledge.application.knowledge_service import create_kb_service, KnowledgeBaseService
+from src.knowledge.application.knowledge_service import KnowledgeBaseService, create_kb_service
 from src.knowledge.infrastructure.engine.pipeline import ingestion_pipeline
 from src.usage.application.usage_service import usage_service
-from ..context import ToolResult
-from ..core.tool import Tool
+
+from ...context import ToolResult
+from ...core.tool import Tool
 
 logger = get_logger(__name__)
 
@@ -66,7 +68,7 @@ Note: This tool analyzes the entire conversation history and extracts valuable c
             title_hint: Optional[str] = None,
             **kwargs,
     ) -> ToolResult:
-        logger.info(f"[SaveToKB] conversation_id: {_conversation_id}")
+        logger.info(f"[save_to_kb] 开始保存 | conversation_id={_conversation_id}")
 
         try:
             history = await self.conversation_service.load_history(_conversation_id)
@@ -99,7 +101,7 @@ Note: This tool analyzes the entire conversation history and extracts valuable c
             return ToolResult(output=doc_result)
 
         except Exception as e:
-            logger.error(f"[SaveToKB] 保存失败: {e}", exc_info=True)
+            logger.error(f"[save_to_kb] 保存失败: {e}", exc_info=True)
             return ToolResult(output=f"保存失败: {str(e)}")
 
     def _extract_conversation_content(self, history: list["ChatMessage"]) -> str:
@@ -158,7 +160,7 @@ Note: This tool analyzes the entire conversation history and extracts valuable c
                 return self._create_default_summary(conversation_text, title_hint)
 
         except Exception as e:
-            logger.error(f"[SaveToKB] LLM总结失败: {e}", exc_info=True)
+            logger.error(f"[save_to_kb] LLM 总结失败: {e}", exc_info=True)
             return self._create_default_summary(conversation_text, title_hint)
 
     def _build_summary_prompt(
@@ -254,5 +256,5 @@ Note: This tool analyzes the entire conversation history and extracts valuable c
             result_msg += f"，分类：{category_path}"
         result_msg += f"\n文档：{title}，{chunks_count} 个知识块"
 
-        logger.info(f"[SaveToKB] 保存成功 | kb_id: {kb_id}, doc_id: {doc.document_id}")
+        logger.info(f"[save_to_kb] 保存成功 | kb_id={kb_id}, doc_id={doc.document_id}")
         return result_msg

@@ -27,7 +27,7 @@ class ToolAuthType(str, Enum):
 
 
 class AgentTool(SQLModelBase, table=True):
-    """用户自定义工具（支持 HTTP/MCP 等类型）"""
+    """用户自定义工具（仅支持 MCP，内置工具为 system 类型）"""
     __tablename__ = "apex_tool"
 
     tool_id: str = Field(default_factory=lambda: uuid4().hex, unique=True, index=True)

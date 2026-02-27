@@ -4,8 +4,9 @@
 """
 
 from src._shared.utils.logger import get_logger
-from ..core.tool import Tool
-from ..context import ToolResult
+
+from ...context import ToolResult
+from ...core.tool import Tool
 
 logger = get_logger(__name__)
 
@@ -88,19 +89,15 @@ Usage examples:
                 output += "\n已读取完毕"
 
             logger.info(
-                f"资源读取成功 | resource_id: {resource_id}, "
-                f"filename: {resource.filename}, "
-                f"offset: {offset}, limit: {limit}, "
-                f"returned: {len(chunk)}"
+                f"[ReadResourceTool] 读取成功 | resource_id={resource_id}, "
+                f"offset={offset}, limit={limit}, returned={len(chunk)}"
             )
 
             return ToolResult(output=output)
 
         except Exception as e:
-            logger.error(f"资源读取失败 | resource_id: {resource_id}, error: {e}", exc_info=True)
-            return ToolResult(
-                output=f"错误: 资源读取失败 - {str(e)}",
-            )
+            logger.error(f"[ReadResourceTool] 读取失败: {e}", exc_info=True)
+            return ToolResult(output=f"错误: 资源读取失败 - {str(e)}")
 
     def _extract_content(self, resource) -> str:
         """提取资源内容"""
