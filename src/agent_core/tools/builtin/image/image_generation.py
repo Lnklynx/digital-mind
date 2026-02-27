@@ -122,12 +122,12 @@ class ImageGenerationTool(Tool):
             if not images:
                 return ToolResult(output="图像生成失败: 未能生成任何图像")
 
-            # 格式化输出
+            # 格式化输出（含 markdown 与结构化 images，供前端预览）
             output = self._format_output(images, prompt, response.revised_prompt)
 
             logger.info(f"[ImageGenerationTool] 生成完成 | images_count={len(images)}")
 
-            return ToolResult(output=output)
+            return ToolResult(output=output, images=images)
 
         except Exception as e:
             logger.error(f"[ImageGenerationTool] 生成失败 | error={str(e)}")
