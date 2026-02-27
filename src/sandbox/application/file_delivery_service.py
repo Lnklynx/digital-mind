@@ -163,12 +163,7 @@ class FileDeliveryService:
         Returns:
             交付的文件列表
         """
-
-        # ToDo 每次都从沙箱中下载文件，并上传OSS肯定是不合理的。
-        logger.info(f"[文件交付] 开始收集文件 | task_id={task_id}, conversation_id={conversation_id}")
-
         delivery_files = []
-
         try:
             # 1. 获取沙箱会话
             session = self._sandbox_service._sessions.get(conversation_id)
@@ -203,7 +198,7 @@ class FileDeliveryService:
         except Exception as e:
             logger.error(f"[文件交付] 文件收集失败: {e}", exc_info=True)
 
-        # 4. 无论是否有文件，都发送文件交付事件
+        # 4. 发送文件交付事件
         logger.info(f"[文件交付] 准备发送文件交付事件 | task_id={task_id}, file_count={len(delivery_files)}")
         await self._emit_delivery_event(
             task_id=task_id,
