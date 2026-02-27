@@ -222,7 +222,7 @@ class PromptBuilder:
 
         return "\n".join(parts)
 
-    def build_system_message_from_cache(self, cache: TaskPromptCache, iteration: int) -> "ChatMessage":
+    def build_system_message_from_cache(self, cache: TaskPromptCache) -> "ChatMessage":
         """从缓存构建系统消息（多内容块，支持多级缓存）
 
         使用多内容块格式，构建两层结构：
@@ -233,7 +233,6 @@ class PromptBuilder:
 
         Args:
             cache: 任务级别的 Prompt 缓存
-            iteration: 当前迭代次数（暂未使用，保留接口兼容性）
 
         Returns:
             包含多个内容块的系统消息
