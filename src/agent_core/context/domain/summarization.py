@@ -31,6 +31,7 @@ class SummarizationResult:
     result_count: int
     summary: str | None = None
     context_exhausted: bool = False
+    archived_message_ids: list[int] | None = None
 
 
 class SummarizationStrategy(ABC):
@@ -81,7 +82,10 @@ class HistorySummarizationStrategy(SummarizationStrategy):
             max_tokens: int,
             model: str | None = None,
     ) -> SummarizationResult:
-        """执行摘要"""
+        """执行摘要
+
+        调用方应已完成 token 阈值的快速判断，到达此处时直接执行摘要。
+        """
         if not messages:
             return SummarizationResult(
                 messages=[],
@@ -92,31 +96,10 @@ class HistorySummarizationStrategy(SummarizationStrategy):
 
         original_count = len(messages)
 
-        # 1. 检查是否需要摘要
-        total_tokens = self._estimate_total_tokens(messages)
-        threshold_tokens = int(max_tokens * self._threshold)
-
-        if total_tokens <= threshold_tokens:
-            logger.debug(
-                f"上下文未超阈值，跳过摘要 | "
-                f"current: {total_tokens}, threshold: {threshold_tokens}"
-            )
-            return SummarizationResult(
-                messages=messages,
-                summarized=False,
-                original_count=original_count,
-                result_count=original_count,
-            )
-
-        logger.info(
-            f"上下文超过阈值，触发摘要 | "
-            f"current: {total_tokens}, threshold: {threshold_tokens}"
-        )
-
-        # 2. 按 task_id 分离历史消息和当前任务消息
+        # 1. 按 task_id 分离历史消息和当前任务消息
         history_msgs, current_task_msgs = self._split_by_task(messages, current_task_id)
 
-        # 3. 如果没有历史消息可摘要，说明上下文已满（当前任务本身就超限）
+        # 2. 如果没有历史消息可摘要，说明上下文已满（当前任务本身就超限）
         if not history_msgs:
             logger.warning(
                 f"无历史消息可摘要，上下文耗尽 | "
@@ -129,6 +112,9 @@ class HistorySummarizationStrategy(SummarizationStrategy):
                 result_count=original_count,
                 context_exhausted=True,
             )
+
+        # 3. 提取被归档消息的数据库 ID（用于持久化时标记）
+        archived_ids = [msg.db_id for msg in history_msgs if msg.db_id is not None]
 
         # 4. 对历史消息整体生成摘要
         effective_model = model or self._default_model
@@ -154,7 +140,8 @@ class HistorySummarizationStrategy(SummarizationStrategy):
             f"摘要完成 | "
             f"history: {len(history_msgs)} -> 1, "
             f"current_task: {len(current_task_msgs)}, "
-            f"total: {original_count} -> {len(result_messages)}"
+            f"total: {original_count} -> {len(result_messages)}, "
+            f"archived_ids: {len(archived_ids)}"
         )
 
         return SummarizationResult(
@@ -163,6 +150,7 @@ class HistorySummarizationStrategy(SummarizationStrategy):
             original_count=original_count,
             result_count=len(result_messages),
             summary=summary_text,
+            archived_message_ids=archived_ids if archived_ids else None,
         )
 
     def _split_by_task(

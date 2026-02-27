@@ -166,13 +166,8 @@ class AgentExecutor:
         # 发送LLM开始事件
         await self._emit(callbacks, CallbackEvent.LLM_START, task_id)
 
-        logger.info(
-            f"LLM调用 | conversation: {conversation_id}, "
-            f"iteration: {iteration}/{self._config.max_iterations}"
-        )
-
-        # 按需摘要：超过阈值时对历史消息（非当前任务）整体摘要
-        messages = await self._summarize_history(
+        # 按需压缩上下文（基于上一次 LLM 调用的真实 prompt_tokens）
+        messages = await self._compact_context_if_needed(
             messages=messages,
             task_id=task_id,
             conversation_id=conversation_id,
@@ -182,7 +177,6 @@ class AgentExecutor:
         # 构建系统消息（使用多内容块，支持多级缓存）
         system_message = services.prompt_builder.build_system_message_from_cache(
             prompt_cache,
-            iteration
         )
 
         # 准备请求
@@ -391,29 +385,45 @@ class AgentExecutor:
             logger.error(f"检查取消状态失败 | error: {e}", exc_info=True)
             return False
 
-    async def _summarize_history(
+    async def _compact_context_if_needed(
             self,
             messages: list[ChatMessage],
             task_id: str,
             conversation_id: str,
             services: "ExecutionServices",
     ) -> list[ChatMessage]:
-        """按需摘要历史上下文
+        """按需压缩历史上下文
 
-        当 token 超过阈值时，对历史消息（非当前任务）整体摘要。
-        当前任务的消息全部保留。
+        基于上一次 LLM 调用的真实 prompt_tokens 判断是否需要压缩。
+        对历史消息（非当前任务）整体摘要，当前任务的消息全部保留。
         """
-        if not services.context_service:
+        if not self._config.features.enable_context_compression:
             return messages
 
-        # 从 AgentConfig 构建 ContextConfig
+        # 查询上一次 LLM 调用的真实 prompt_tokens
+        from src.usage.infrastructure.persistence.usage_repo import usage_repo
+        last_prompt_tokens = await usage_repo.get_last_prompt_tokens(conversation_id)
+
+        if not last_prompt_tokens:
+            return messages
+
+        threshold = int(self._config.context.max_hot_tokens * 0.8)
+        if last_prompt_tokens <= threshold:
+            return messages
+
+        # 超过阈值，执行压缩
+        logger.info(
+            f"上下文超阈值，开始压缩 | "
+            f"last_prompt_tokens: {last_prompt_tokens}, threshold: {threshold}"
+        )
+
         from src.agent_core.context.types import ContextConfig
         context_config = ContextConfig(
             model=self._config.context.model,
             max_hot_tokens=self._config.context.max_hot_tokens,
             split_threshold=self._config.context.split_threshold,
             session_ttl_seconds=self._config.context.session_ttl_seconds,
-            compression_enabled=self._config.features.enable_context_compression,
+            compression_enabled=True,
         )
 
         result = await services.context_service.summarize(
@@ -426,12 +436,18 @@ class AgentExecutor:
             logger.warning(f"上下文已满，当前任务消息过大 | conversation: {conversation_id}")
 
         if result.summarized and result.summary:
+            archived_ids = result.archived_message_ids or []
+            logger.info(
+                f"上下文压缩完成 | conversation: {conversation_id}, "
+                f"archived_count: {len(archived_ids)}"
+            )
             try:
+                # ToDo 摘要消息作为什么类型消息比较合适
                 from src.conversation.application.conversation_service import convo_service
                 await convo_service.persist_compression(
                     conversation_id,
                     result.summary,
-                    [],
+                    archived_ids,
                 )
             except Exception as e:
                 logger.warning(f"摘要结果持久化失败: {e}")
