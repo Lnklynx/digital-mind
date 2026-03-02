@@ -188,7 +188,7 @@ class MemoryApplicationService:
                 relevant = await self._store.search(
                     query=query_text,
                     top_k=relevant_limit,
-                    where={"user_id": user_id}
+                    where={"user_id": {"$eq": user_id}}
                 )
                 for m in relevant:
                     if m.memory_id not in seen_ids:

@@ -115,7 +115,7 @@ class VectorStore:
 
     def delete_by_document_id(self, document_id: str, collection_name: str):
         logger.info(f"[VectorStore] 删除文档向量 | document_id: {document_id} | collection: {collection_name}")
-        self._get_collection(collection_name).delete(where={"document_id": document_id})
+        self._get_collection(collection_name).delete(where={"document_id": {"$eq": document_id}})
 
     def update_documents(
             self,

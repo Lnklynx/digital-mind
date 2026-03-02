@@ -35,9 +35,11 @@ class VectorRetriever(BaseRetriever):
     ) -> list[RetrievalResult]:
         top_k = top_k or self.top_k
 
-        where = {"namespace": MEMORY_NAMESPACE}
+        where_conditions = [{"namespace": {"$eq": MEMORY_NAMESPACE}}]
         if user_id is not None:
-            where["user_id"] = user_id
+            where_conditions.append({"user_id": {"$eq": user_id}})
+
+        where = {"$and": where_conditions} if len(where_conditions) > 1 else where_conditions[0]
 
         try:
             items: list[MemoryItem] = await self._store.search(
