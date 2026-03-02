@@ -17,7 +17,7 @@ load_dotenv(".env")
 
 class MemorySettings(BaseModel):
     """记忆模块配置"""
-    model: str = "gpt-5.2"
+    model: str = "qwen3.5-plus"
     retriever_weights: dict[str, float] = Field(
         default_factory=lambda: {"vector": 1.0, "keyword": 0.8, "entity": 0.6}
     )

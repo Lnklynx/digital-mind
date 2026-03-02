@@ -102,7 +102,13 @@ class MemoryExtractor:
         try:
             response = await model_client.chat(request)
             content = response.content.strip()
+            if not content:
+                logger.warning("记忆提取 LLM 返回空内容")
+                return []
             return json.loads(content)
+        except json.JSONDecodeError as e:
+            logger.error(f"记忆提取 LLM 返回非 JSON 格式: {e}, content: {content[:200]}...")
+            return []
         except Exception as e:
             logger.error(f"记忆提取 LLM 调用失败: {e}")
             return []
