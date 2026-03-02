@@ -91,6 +91,8 @@ class OpenAILLM(BaseLLM):
         return LLMResponse(content=content, tool_calls=tool_calls, usage=usage)
 
     async def stream(self, request: LLMRequest) -> AsyncIterator[str]:
+        import json
+        
         formatted_messages = self._converter.to_external(request.messages)
 
         kwargs = {
@@ -118,5 +120,27 @@ class OpenAILLM(BaseLLM):
 
         stream = await self.client.chat.completions.create(**kwargs)
         async for chunk in stream:
-            if chunk.choices and chunk.choices[0].delta.content:
-                yield chunk.choices[0].delta.content
+            delta = chunk.choices[0].delta if chunk.choices else None
+            if not delta:
+                continue
+                
+            chunk_data = {}
+            if delta.content:
+                chunk_data["content"] = delta.content
+            if delta.reasoning_content:
+                chunk_data["reasoning_content"] = delta.reasoning_content
+            if delta.tool_calls:
+                chunk_data["tool_calls"] = [
+                    {
+                        "id": tc.id,
+                        "type": tc.type,
+                        "function": {
+                            "name": tc.function.name,
+                            "arguments": tc.function.arguments
+                        }
+                    }
+                    for tc in delta.tool_calls
+                ]
+            
+            if chunk_data:
+                yield json.dumps({"delta": chunk_data})

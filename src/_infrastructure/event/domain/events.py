@@ -61,6 +61,14 @@ class FinalAnswerData(BaseModel):
     metadata: Optional[EventMetadata] = None
 
 
+class StreamChunkData(BaseModel):
+    """流式内容片段数据"""
+    content: str = Field(default="", description="文本片段")
+    chunk_type: str = Field(default="text", description="chunk 类型: text, reasoning, tool_call_start, tool_call_args")
+    tool_call_id: Optional[str] = Field(default=None, description="工具调用ID")
+    tool_name: Optional[str] = Field(default=None, description="工具名称")
+
+
 class BrowserFrameData(BaseModel):
     """浏览器帧数据"""
     frame_id: str = Field(..., description="帧唯一标识")
@@ -168,6 +176,12 @@ class EventType:
     # 内容事件：文件交付
     CONTENT_FILES_DELIVERY = "content.files.delivery"
 
+    # 流式事件：内容片段（新增）
+    CONTENT_STREAM_CHUNK = "content.stream.chunk"
+
+    # 流式事件：工具调用块（新增）
+    CONTENT_STREAM_TOOL_CALL = "content.stream.tool_call"
+
 
 # ========== 事件数据联合类型 ==========
 EventDataUnion = Union[
@@ -182,6 +196,7 @@ EventDataUnion = Union[
     UserInputRequestData,
     BrowserFrameData,
     FilesDeliveryData,
+    StreamChunkData,
 ]
 
 # Backward compatibility alias

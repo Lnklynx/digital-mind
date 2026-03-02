@@ -58,6 +58,14 @@ class AgentFeatureConfig(BaseModel):
         default=True,
         description="是否启用上下文压缩"
     )
+    enable_streaming: bool = Field(
+        default=True,
+        description="是否启用流式输出"
+    )
+    stream_chunk_size: int = Field(
+        default=20,
+        description="流式块大小（字符数），越小越实时但开销越大"
+    )
 
 
 class AgentUIConfig(BaseModel):

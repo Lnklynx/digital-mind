@@ -171,10 +171,16 @@ class SandboxSettings(BaseSettings):
 
 class SearchToolSettings(BaseSettings):
     """搜索工具 API 配置"""
-    serpapi_key: str = ""
-    exa_api_key: str = ""
-    you_api_key: str = ""
-    tavily_api_key: str = ""
+    serpapi_key: str = Field(default="", validation_alias="SERPAPI_KEY")
+    exa_api_key: str = Field(default="", validation_alias="EXA_API_KEY")
+    you_api_key: str = Field(default="", validation_alias="YOU_API_KEY")
+    tavily_api_key: str = Field(default="", validation_alias="TAVILY_API_KEY")
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class Settings(BaseSettings):

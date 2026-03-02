@@ -16,5 +16,17 @@
 """
 
 from src.speech.application.speech_service import SpeechService
+from src.speech.application.wakeword_service import (
+    WakeWordService,
+    get_wake_word_service,
+)
+from src.speech.domain.entities import TranscriptionResult
+from src.speech.domain.wakeword import WakeWordResult
 
-__all__ = ["SpeechService"]
+__all__ = [
+    "SpeechService",
+    "WakeWordService",
+    "get_wake_word_service",
+    "TranscriptionResult",
+    "WakeWordResult",
+]

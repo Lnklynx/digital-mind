@@ -47,6 +47,9 @@ class AgentExecutor:
 
         logger.info(f"AgentExecutor开始执行任务: {task.task_id}")
 
+        # 获取流式配置（从 task metadata 或 Agent 配置）
+        enable_streaming = task.metadata.get("stream", self._config.features.enable_streaming)
+
         # 构建 Prompt 缓存（局部变量，生命周期 = 本次执行）
         user_id = user_info.get().user_id
         current_query = task.messages[-1].content if task.messages else ""
@@ -57,7 +60,7 @@ class AgentExecutor:
             user_id=user_id,
             enable_memory=self._config.features.enable_memory,
         )
-        logger.info(f"Prompt 缓存已构建 | task_id: {task.task_id}")
+        logger.info(f"Prompt 缓存已构建 | task_id: {task.task_id}, enable_streaming: {enable_streaming}")
 
         # 初始化执行状态
         state = ExecutionState.initial(task.messages)
@@ -78,6 +81,7 @@ class AgentExecutor:
                 prompt_cache=prompt_cache,
                 services=services,
                 callbacks=callbacks,
+                enable_streaming=enable_streaming,
             )
 
             # 2. 更新状态（添加LLM响应）
@@ -148,6 +152,7 @@ class AgentExecutor:
             prompt_cache: "TaskPromptCache",
             services: "ExecutionServices",
             callbacks: "ExecutionCallbacks | None" = None,
+            enable_streaming: bool = False,
     ):
         """调用LLM
 
@@ -159,6 +164,7 @@ class AgentExecutor:
             prompt_cache: Prompt 缓存
             services: 执行服务
             callbacks: 回调接口
+            enable_streaming: 是否启用流式输出
 
         Returns:
             LLM响应
@@ -188,8 +194,16 @@ class AgentExecutor:
             temperature=self._config.llm_config.temperature,
         )
 
-        # 调用LLM
-        response = await services.llm_client.chat(request)
+        # 根据配置选择流式或非流式调用
+        if enable_streaming:
+            response = await services.llm_client.stream_chat(
+                request,
+                on_chunk=lambda chunk: self._emit_stream_chunk(
+                    task_id, conversation_id, chunk, callbacks
+                )
+            )
+        else:
+            response = await services.llm_client.chat(request)
 
         # 记录token消耗
         if response.usage:
@@ -209,6 +223,56 @@ class AgentExecutor:
         )
 
         return response
+
+    async def _emit_stream_chunk(
+        self,
+        task_id: str,
+        conversation_id: str,
+        chunk: dict,
+        callbacks: "ExecutionCallbacks | None" = None,
+    ):
+        """发送流式 chunk 事件"""
+        from src._infrastructure.event import StreamChunkData, EventType, TaskEvent, event_bus
+        
+        chunk_type = chunk.get("type", "text")
+        content = chunk.get("content", "")
+
+        if chunk_type == "text":
+            await event_bus.emit(TaskEvent(
+                task_id=task_id,
+                conversation_id=conversation_id,
+                event_type=EventType.CONTENT_STREAM_CHUNK,
+                data=StreamChunkData(content=content, chunk_type="text")
+            ))
+        elif chunk_type == "reasoning":
+            await event_bus.emit(TaskEvent(
+                task_id=task_id,
+                conversation_id=conversation_id,
+                event_type=EventType.CONTENT_STREAM_CHUNK,
+                data=StreamChunkData(content=content, chunk_type="reasoning")
+            ))
+        elif chunk_type == "tool_call_start":
+            await event_bus.emit(TaskEvent(
+                task_id=task_id,
+                conversation_id=conversation_id,
+                event_type=EventType.CONTENT_STREAM_TOOL_CALL,
+                data=StreamChunkData(
+                    chunk_type="tool_call_start",
+                    tool_call_id=chunk.get("tool_call_id"),
+                    tool_name=chunk.get("tool_name")
+                )
+            ))
+        elif chunk_type == "tool_call_args":
+            await event_bus.emit(TaskEvent(
+                task_id=task_id,
+                conversation_id=conversation_id,
+                event_type=EventType.CONTENT_STREAM_TOOL_CALL,
+                data=StreamChunkData(
+                    chunk_type="tool_call_args",
+                    tool_call_id=chunk.get("tool_call_id"),
+                    content=chunk.get("arguments", "")
+                )
+            ))
 
     async def _act(
             self,

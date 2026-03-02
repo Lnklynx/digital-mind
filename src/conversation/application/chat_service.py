@@ -48,16 +48,18 @@ class ChatService:
         # 1. 绑定资源
         await self._bind_resources(request.conversation_id, request.resource_ids)
 
-        # 2. 创建任务 ToDo 这里需要进行简单的意图识别，判断是否需要创建新的任务还是继续上面的任务进行
-        task_id = await self._task_service.create_task(request.conversation_id, extra={})
+        # 2. 创建任务（包含流式配置）
+        extra = {"stream": request.stream}
+        task_id = await self._task_service.create_task(request.conversation_id, extra=extra)
 
         # 3. 执行任务
         asyncio.create_task(self._execute_agent_core(
             task_id=task_id,
             conversation_id=request.conversation_id,
-            agent_id=request.agent_id,
+            agent_id=request.agent_id or "",
             user_input=request.user_input,
             resource_ids=request.resource_ids,
+            enable_streaming=request.stream,
         ))
         return task_id
 
@@ -97,6 +99,7 @@ class ChatService:
             agent_id: str,
             user_input: str,
             resource_ids: list[str] | None = None,
+            enable_streaming: bool = False,
     ) -> None:
         """核心执行逻辑 - 统一新建和恢复任务的执行流程
 
@@ -110,6 +113,7 @@ class ChatService:
             agent_id: Agent ID
             user_input: 用户输入
             resource_ids: 资源ID列表（可选）
+            enable_streaming: 是否启用流式输出
         """
         try:
             # 1. 发送用户消息事件（含 resource_ids 供前端预览）
@@ -143,6 +147,7 @@ class ChatService:
                 conversation_id=conversation_id,
                 user_input=enriched_input,
                 messages=messages,
+                enable_streaming=enable_streaming,
             )
 
             # 5. 获取配置并构建请求级工具注册表（内置 + 用户 MCP 工具）
@@ -376,6 +381,7 @@ class ChatService:
             conversation_id: str,
             user_input: str,
             messages: list,
+            enable_streaming: bool = False,
     ):
         """准备Agent任务
 
@@ -387,6 +393,7 @@ class ChatService:
             conversation_id: 会话ID
             user_input: 包含附件信息的用户输入（如果为空，说明消息已在历史中）
             messages: 消息历史
+            enable_streaming: 是否启用流式输出
 
         Returns:
             AgentTask实例
@@ -404,6 +411,7 @@ class ChatService:
             conversation_id=conversation_id,
             messages=all_messages,
             user_input=user_input,
+            metadata={"stream": enable_streaming},
         )
 
         return task

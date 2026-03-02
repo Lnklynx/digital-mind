@@ -1,7 +1,8 @@
 """Model Client - 对外统一接口门面"""
 import time
 import asyncio
-from typing import AsyncIterator
+import json
+from typing import AsyncIterator, Callable, Awaitable
 
 from src._infrastructure.llm.application.broker import model_broker
 from src._infrastructure.llm.domain.base import BaseLLM, LLMResponse, ModelResponse
@@ -10,6 +11,8 @@ from src._shared.tracing import traceable
 from src._shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+StreamCallback = Callable[[dict], Awaitable[None]]
 
 
 class ModelClient:
@@ -81,6 +84,147 @@ class ModelClient:
             logger.error(f"Model {model} stream failed: {str(e)}")
             self._record_metrics(model, "stream", 0, False)
             raise
+
+    async def stream_chat(
+        self,
+        request: LLMRequest,
+        on_chunk: StreamCallback | None = None,
+    ) -> LLMResponse:
+        """流式对话接口（带回调）
+
+        Args:
+            request: LLM 请求
+            on_chunk: 每次收到 chunk 时的回调函数，接收解析后的 chunk 数据
+
+        Returns:
+            LLMResponse: 累积的完整响应
+        """
+        model = request.model
+        if not model:
+            raise ValueError("LLMRequest.model 不能为空")
+
+        accumulated_content = ""
+        tool_calls_buffer: dict[str, dict] = {}
+        reasoning_content = ""
+
+        try:
+            instance = await model_broker._get_instance(model)
+            if not isinstance(instance, BaseLLM):
+                raise TypeError(f"Model {model} does not support streaming")
+
+            async for raw_chunk in instance.stream(request):
+                chunk_data = self._parse_stream_chunk(
+                    raw_chunk, tool_calls_buffer
+                )
+
+                if on_chunk and chunk_data:
+                    await on_chunk(chunk_data)
+
+                if chunk_data.get("type") == "text":
+                    accumulated_content += chunk_data.get("content", "")
+                elif chunk_data.get("type") == "reasoning":
+                    reasoning_content += chunk_data.get("content", "")
+
+            self._record_metrics(model, "stream_chat", 0, True)
+
+            return LLMResponse(
+                content=accumulated_content,
+                reasoning_content=reasoning_content if reasoning_content else None,
+                tool_calls=self._build_tool_calls(tool_calls_buffer),
+            )
+
+        except Exception as e:
+            logger.error(f"Model {model} stream_chat failed: {str(e)}")
+            self._record_metrics(model, "stream_chat", 0, False)
+            raise
+
+    def _parse_stream_chunk(
+        self, raw_chunk: str, tool_calls_buffer: dict[str, dict]
+    ) -> dict:
+        """解析流式 chunk
+
+        Args:
+            raw_chunk: 原始 chunk 字符串
+            tool_calls_buffer: 工具调用缓冲
+
+        Returns:
+            解析后的 chunk 数据
+        """
+        try:
+            chunk = json.loads(raw_chunk) if isinstance(raw_chunk, str) else raw_chunk
+        except (json.JSONDecodeError, TypeError):
+            return {"type": "text", "content": raw_chunk}
+
+        delta = chunk.get("delta", {})
+        content = delta.get("content")
+        reasoning = delta.get("reasoning_content")
+
+        if reasoning:
+            return {"type": "reasoning", "content": reasoning}
+
+        if content:
+            return {"type": "text", "content": content}
+
+        tool_call = delta.get("tool_calls")
+        if tool_call:
+            for tc in tool_call:
+                tc_id = tc.get("id")
+                if not tc_id:
+                    continue
+
+                if tc_id not in tool_calls_buffer:
+                    tool_calls_buffer[tc_id] = {
+                        "id": tc_id,
+                        "name": "",
+                        "arguments": "",
+                    }
+
+                if tc.get("function"):
+                    if tc["function"].get("name"):
+                        tool_calls_buffer[tc_id]["name"] = tc["function"]["name"]
+                    if tc["function"].get("arguments"):
+                        tool_calls_buffer[tc_id]["arguments"] += tc["function"][
+                            "arguments"
+                        ]
+
+                if tc.get("type") == "function":
+                    return {
+                        "type": "tool_call_args",
+                        "tool_call_id": tc_id,
+                        "arguments": tc["function"].get("arguments", ""),
+                    }
+
+            return {"type": "tool_call_start", "tool_call_id": tc_id}
+
+        return {}
+
+    def _build_tool_calls(
+        self, tool_calls_buffer: dict[str, dict]
+    ) -> list:
+        """从 buffer 构建 ToolCall 列表"""
+        from src._shared.domain import ToolCall
+
+        result = []
+        for tc_id, tc_data in tool_calls_buffer.items():
+            try:
+                arguments = (
+                    json.loads(tc_data["arguments"])
+                    if tc_data["arguments"]
+                    else {}
+                )
+            except json.JSONDecodeError:
+                arguments = {"_raw": tc_data["arguments"]}
+
+            if tc_data.get("name"):
+                result.append(
+                    ToolCall(
+                        id=tc_id,
+                        name=tc_data["name"],
+                        arguments=arguments,
+                    )
+                )
+
+        return result
 
     def invalidate(self, model: str | None = None):
         """失效缓存"""
