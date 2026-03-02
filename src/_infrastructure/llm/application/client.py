@@ -103,12 +103,15 @@ class ModelClient:
         if not model:
             raise ValueError("LLMRequest.model 不能为空")
 
+        logger.info(f"stream_chat 调用 | model: {model}, on_chunk: {on_chunk is not None}")
+
         accumulated_content = ""
         tool_calls_buffer: dict[str, dict] = {}
         reasoning_content = ""
 
         try:
             instance = await model_broker._get_instance(model)
+            logger.info(f"获取模型实例: {type(instance)}")
             if not isinstance(instance, BaseLLM):
                 raise TypeError(f"Model {model} does not support streaming")
 

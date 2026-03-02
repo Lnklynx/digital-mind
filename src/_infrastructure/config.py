@@ -20,9 +20,15 @@ class MemorySettings(BaseModel):
 
 class AppSettings(BaseSettings):
     """应用基础配置"""
-    app_env: str = "development"
-    debug: bool = False
-    port: int = 8088
+    app_env: str = Field(default="development", validation_alias="APP_ENV")
+    debug: bool = Field(default=False, validation_alias="DEBUG")
+    port: int = Field(default=8088, validation_alias="PORT")
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class DatabaseSettings(BaseSettings):
@@ -67,15 +73,33 @@ class LLMProviderSettings(BaseSettings):
     temperature: float = Field(default=0.7, validation_alias="TEMPERATURE")
     max_iterations: int = Field(default=20, validation_alias="MAX_ITERATIONS")
 
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
+
 
 class OpenAISettings(BaseSettings):
     """OpenAI 配置"""
     openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
 
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
+
 
 class AnthropicSettings(BaseSettings):
     """Anthropic 配置"""
     anthropic_api_key: str = Field(default="", validation_alias="ANTHROPIC_API_KEY")
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class OllamaSettings(BaseSettings):
@@ -83,11 +107,23 @@ class OllamaSettings(BaseSettings):
     ollama_base_url: str = Field(default="http://localhost:11434", validation_alias="OLLAMA_BASE_URL")
     ollama_model: str = Field(default="llama2", validation_alias="OLLAMA_MODEL")
 
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
+
 
 class QwenSettings(BaseSettings):
     """阿里云通义千问配置"""
     qwen_api_key: str = Field(default="", validation_alias="QWEN_API_KEY")
     qwen_model: str = Field(default="qwen3.5-plus", validation_alias="QWEN_MODEL")
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class VisionSettings(BaseSettings):
@@ -95,11 +131,23 @@ class VisionSettings(BaseSettings):
     vision_model: str = Field(default="qwen3-vl-plus", validation_alias="VISION_MODEL")
     vision_api_key: str = Field(default="", validation_alias="VISION_API_KEY")
 
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
+
 
 class ImageGenSettings(BaseSettings):
     """图像生成模型配置"""
     imagegen_model: str = Field(default="wan2.6-t2i", validation_alias="IMAGEN_MODEL")
     imagegen_api_key: str = Field(default="", validation_alias="IMAGEN_API_KEY")
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class VectorStoreSettings(BaseSettings):
@@ -107,6 +155,12 @@ class VectorStoreSettings(BaseSettings):
     vector_store_type: str = Field(default="chromadb", validation_alias="VECTOR_STORE_TYPE")
     chroma_host: str = Field(default="localhost", validation_alias="CHROMA_HOST")
     chroma_port: int = Field(default=8000, validation_alias="CHROMA_PORT")
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class EmbeddingSettings(BaseSettings):
@@ -117,6 +171,12 @@ class EmbeddingSettings(BaseSettings):
     chunk_size: int = Field(default=1000, validation_alias="CHUNK_SIZE")
     chunk_overlap: int = Field(default=200, validation_alias="CHUNK_OVERLAP")
 
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
+
 
 class MinIOSettings(BaseSettings):
     """MinIO 配置"""
@@ -125,6 +185,12 @@ class MinIOSettings(BaseSettings):
     minio_secret_key: str = Field(default="", validation_alias="MINIO_SECRET_KEY")
     minio_bucket: str = Field(default="digital-mind", validation_alias="MINIO_BUCKET")
     minio_secure: bool = Field(default=False, validation_alias="MINIO_SECURE")
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class OSSSettings(BaseSettings):
@@ -135,12 +201,24 @@ class OSSSettings(BaseSettings):
     oss_endpoint: str = Field(default="", validation_alias="OSS_ENDPOINT")
     oss_region: str = Field(default="", validation_alias="OSS_REGION")
 
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
+
 
 class StorageSettings(BaseSettings):
     """存储配置"""
     storage_type: str = Field(default="oss", validation_alias="STORAGE_TYPE")
     minio: MinIOSettings = Field(default_factory=MinIOSettings)
     oss: OSSSettings = Field(default_factory=OSSSettings)
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class LangSmithSettings(BaseSettings):
@@ -150,6 +228,12 @@ class LangSmithSettings(BaseSettings):
     langsmith_project: str = Field(default="digital-mind", validation_alias="langchain_project")
     langsmith_endpoint: str = Field(default="https://api.smith.langchain.com", validation_alias="LANGSMITH_ENDPOINT")
 
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
+
 
 class OpenSandboxSettings(BaseSettings):
     """OpenSandbox 配置"""
@@ -157,6 +241,12 @@ class OpenSandboxSettings(BaseSettings):
     opensandbox_api_key: str | None = Field(default=None, validation_alias="OPENSANDBOX_API_KEY")
     opensandbox_image: str = Field(default="opensandbox/agent-sandbox:latest", validation_alias="OPENSANDBOX_IMAGE")
     opensandbox_timeout: int = Field(default=300, validation_alias="OPENSANDBOX_TIMEOUT")
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class SandboxSettings(BaseSettings):
@@ -167,6 +257,12 @@ class SandboxSettings(BaseSettings):
     sandbox_max_concurrent_executions: int = Field(default=20, validation_alias="SANDBOX_MAX_CONCURRENT_EXECUTIONS")
     sandbox_pool_min_size: int = Field(default=0, validation_alias="SANDBOX_POOL_MIN_SIZE")
     sandbox_pool_max_size: int = Field(default=10, validation_alias="SANDBOX_POOL_MAX_SIZE")
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
 
 class SearchToolSettings(BaseSettings):

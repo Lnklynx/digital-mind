@@ -176,6 +176,7 @@ class WebSocketHandler:
             "user_input": message,
             "stream": payload.get("stream", False),  # 流式输出开关
         }
+        logger.info(f"WebSocket 聊天请求 | conversation_id: {conversation_id}, stream: {request_data['stream']}, payload: {payload}")
         if payload.get("agent_id"):
             request_data["agent_id"] = "f4e9d569f8e945bd8e1725361301d1b5"  # ToDo Agent_ID先写死
         if payload.get("resource_ids"):
