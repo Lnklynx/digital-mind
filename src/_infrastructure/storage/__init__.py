@@ -16,7 +16,7 @@ def get_storage() -> ObjectStorage:
     from src._infrastructure.config import get_settings
     settings = get_settings()
 
-    if settings.storage_type == "oss":
+    if settings.storage.storage_type == "oss":
         storage = get_oss_storage()
         if storage is None:
             raise ValueError("OSS 配置不完整，请检查环境变量")

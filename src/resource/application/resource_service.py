@@ -45,7 +45,7 @@ class ResourceService:
         """获取当前配置的存储类型"""
         return (
             StorageType.OSS
-            if self.settings.storage_type == "oss"
+            if self.settings.storage.storage_type == "oss"
             else StorageType.MINIO
         )
 

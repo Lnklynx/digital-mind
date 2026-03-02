@@ -79,7 +79,7 @@ This tool uses Tavily API which costs 1-2 API credits per search."""
     API_URL = "https://api.tavily.com/search"
 
     def __init__(self):
-        self.api_key = get_settings().tavily_api_key
+        self.api_key = get_settings().search_tools.tavily_api_key
         self.cache = SimpleCache(ttl=3600)
 
     async def execute(

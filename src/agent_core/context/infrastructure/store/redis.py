@@ -28,8 +28,8 @@ def get_warm_store() -> "RedisWarmStore":
         settings = get_settings()
 
         _warm_store_instance = RedisWarmStore(
-            redis_url=settings.redis_url,
-            max_connections=settings.redis_max_connections,
+            redis_url=settings.redis.redis_url,
+            max_connections=settings.redis.redis_max_connections,
         )
         logger.info("全局 RedisWarmStore 实例已创建")
 

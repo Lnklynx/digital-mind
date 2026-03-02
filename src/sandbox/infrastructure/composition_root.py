@@ -58,7 +58,7 @@ class SandboxCompositionRoot:
         settings = get_settings()
 
         # 如果未启用沙箱，返回 None
-        if not settings.sandbox_executor_type:
+        if not settings.sandbox.sandbox_executor_type:
             logger.info("沙箱服务未启用")
             return None
 
@@ -75,7 +75,7 @@ class SandboxCompositionRoot:
             )
 
             # 解析执行器类型
-            executor_type_str = settings.sandbox_executor_type
+            executor_type_str = settings.sandbox.sandbox_executor_type
             try:
                 executor_type = ExecutorType(executor_type_str)
             except ValueError:
@@ -105,8 +105,8 @@ class SandboxCompositionRoot:
             resource_limits = ResourceLimits(
                 max_cpu_percent=90.0,
                 max_memory_percent=85.0,
-                max_containers=settings.sandbox_max_containers,
-                max_concurrent_executions=settings.sandbox_max_concurrent_executions,
+                max_containers=settings.sandbox.sandbox_max_containers,
+                max_concurrent_executions=settings.sandbox.sandbox_max_concurrent_executions,
             )
 
             # 创建执行领域服务
@@ -118,7 +118,7 @@ class SandboxCompositionRoot:
             container_pool = ContainerPoolDomainService(
                 container_repo=container_adapter,
                 min_size=0,
-                max_size=settings.sandbox_pool_max_size,
+                max_size=settings.sandbox.sandbox_pool_max_size,
                 max_use_count=100,
                 max_lifetime_seconds=3600,
             )
@@ -158,11 +158,12 @@ class SandboxCompositionRoot:
     def _prepare_executor_config(settings: Settings, executor_type: ExecutorType) -> Dict[str, Any]:
         """准备执行器配置"""
         if executor_type == ExecutorType.OPENSANDBOX:
+            opensandbox_settings = settings.sandbox.opensandbox
             return {
-                "base_url": settings.opensandbox_domain,
-                "api_key": settings.opensandbox_api_key,
-                "image": settings.opensandbox_image,
-                "timeout": settings.opensandbox_timeout,
+                "base_url": opensandbox_settings.opensandbox_domain,
+                "api_key": opensandbox_settings.opensandbox_api_key,
+                "image": opensandbox_settings.opensandbox_image,
+                "timeout": opensandbox_settings.opensandbox_timeout,
             }
         return {}
 

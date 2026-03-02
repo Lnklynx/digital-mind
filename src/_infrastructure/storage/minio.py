@@ -102,10 +102,10 @@ def get_minio_storage() -> MinIOStorage:
         from src._infrastructure.config import get_settings
         settings = get_settings()
         _minio_storage = MinIOStorage(
-            endpoint=settings.minio_endpoint,
-            access_key=settings.minio_access_key,
-            secret_key=settings.minio_secret_key,
-            bucket=settings.minio_bucket,
-            secure=settings.minio_secure,
+            endpoint=settings.storage.minio.minio_endpoint,
+            access_key=settings.storage.minio.minio_access_key,
+            secret_key=settings.storage.minio.minio_secret_key,
+            bucket=settings.storage.minio.minio_bucket,
+            secure=settings.storage.minio.minio_secure,
         )
     return _minio_storage

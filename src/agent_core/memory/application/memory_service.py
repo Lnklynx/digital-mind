@@ -46,10 +46,11 @@ class MemoryApplicationService:
     """
 
     def __init__(self):
-        embedder = EmbedderRegistry.get(get_settings().embedding_model)
+        settings = get_settings()
+        embedder = EmbedderRegistry.get(settings.embedding.embedding_model)
         self._store = KBEmbeddingAdapter(vector_store=vector_store, embedder=embedder)
 
-        memory_config = get_settings().memory
+        memory_config = settings.memory
         self._default_top_k = memory_config.top_k
         self._retriever_weights = memory_config.retriever_weights
         self._enable_reflection = memory_config.enable_reflection

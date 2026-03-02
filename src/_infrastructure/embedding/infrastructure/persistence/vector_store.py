@@ -161,4 +161,4 @@ class VectorStore:
 
 # ========== 全局单例 ==========
 _settings = get_settings()
-vector_store = VectorStore(host=_settings.chroma_host, port=_settings.chroma_port)
+vector_store = VectorStore(host=_settings.vector_store.chroma_host, port=_settings.vector_store.chroma_port)

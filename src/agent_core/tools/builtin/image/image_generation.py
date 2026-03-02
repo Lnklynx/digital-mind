@@ -98,7 +98,7 @@ class ImageGenerationTool(Tool):
 
         # 获取配置
         settings = get_settings()
-        imagegen_model = settings.imagegen_model if hasattr(settings, 'imagegen_model') else "wanx-v1"
+        imagegen_model = settings.imagegen.imagegen_model
 
         logger.info(f"[ImageGenerationTool] 开始生成 | model={imagegen_model}, prompt={prompt[:50]}..., size={size}, n={n}")
 

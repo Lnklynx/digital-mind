@@ -1,7 +1,6 @@
 """数据库会话管理"""
 from __future__ import annotations
 
-import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -20,7 +19,7 @@ def get_sync_engine():
     global _sync_engine
     if _sync_engine is None:
         settings = get_settings()
-        url = settings.database_url
+        url = settings.database.database_url
         _sync_engine = create_engine(url, echo=False, pool_pre_ping=True)
     return _sync_engine
 
@@ -36,7 +35,7 @@ def get_async_engine():
     global _async_engine
     if _async_engine is None:
         settings = get_settings()
-        url = settings.database_url
+        url = settings.database.database_url
         if url.startswith("postgresql://"):
             url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
         elif url.startswith("sqlite://"):

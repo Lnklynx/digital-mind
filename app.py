@@ -30,10 +30,10 @@ settings = get_settings()
 # 根据环境和配置确定日志级别
 def _get_log_level() -> int:
     """根据配置和环境确定日志级别"""
-    if settings.log_level:
-        return parse_log_level(settings.log_level)
+    if settings.log.log_level:
+        return parse_log_level(settings.log.log_level)
     # 未配置时根据环境自动设置
-    if settings.app_env == "production":
+    if settings.app.app_env == "production":
         return logging.WARNING
     return logging.INFO  # development 环境默认 INFO
 
@@ -41,7 +41,7 @@ def _get_log_level() -> int:
 _log_level = _get_log_level()
 
 # 初始化日志
-setup_logger("digital-mind", level=_log_level, log_dir=settings.log_dir)
+setup_logger("digital-mind", level=_log_level, log_dir=settings.log.log_dir)
 configure_sqlalchemy_logging(level=logging.WARNING)  # SQLAlchemy 始终 WARNING 避免过多输出
 logger = get_logger(__name__)
 
@@ -89,7 +89,7 @@ def create_app() -> FastAPI:
         title="DigitalMind",
         description="智能数字人平台，支持多角色定义和任务自动化",
         version="0.1.0",
-        debug=settings.debug,
+        debug=settings.app.debug,
         lifespan=lifespan,
     )
 
@@ -136,7 +136,7 @@ def create_app() -> FastAPI:
         response_content = error_response(
             code=90300,
             message="Internal Server Error",
-            data={"detail": str(exc)} if settings.debug else None,
+            data={"detail": str(exc)} if settings.app.debug else None,
         )
         return JSONResponse(status_code=500, content=response_content.model_dump())
 
@@ -149,6 +149,6 @@ if __name__ == "__main__":
     uvicorn.run(
         "app:app",
         host="0.0.0.0",
-        port=settings.port,
-        reload=settings.debug,
+        port=settings.app.port,
+        reload=settings.app.debug,
     )

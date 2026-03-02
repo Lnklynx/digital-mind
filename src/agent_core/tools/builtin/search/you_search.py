@@ -72,7 +72,7 @@ This tool uses You.com API which requires an API key."""
     API_URL = "https://ydc-index.io/v1/search"
 
     def __init__(self):
-        self.api_key = get_settings().you_api_key
+        self.api_key = get_settings().search_tools.you_api_key
         self.cache = SimpleCache(ttl=3600)
 
     async def execute(

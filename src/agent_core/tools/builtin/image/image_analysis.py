@@ -112,7 +112,7 @@ class ImageAnalysisTool(Tool):
 
         # 获取配置
         settings = get_settings()
-        vision_model = settings.vision_model if hasattr(settings, 'vision_model') else "qwen3-vl-plus"
+        vision_model = settings.vision.vision_model
 
         logger.info(f"[ImageAnalysisTool] 开始分析 | model={vision_model}, mode={mode}, prompt={prompt[:50]}...")
 

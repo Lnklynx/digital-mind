@@ -18,110 +18,196 @@ class MemorySettings(BaseModel):
     enable_reflection: bool = True
 
 
-class Settings(BaseSettings):
-    # 服务配置
+class AppSettings(BaseSettings):
+    """应用基础配置"""
     app_env: str = "development"
     debug: bool = False
     port: int = 8088
 
-    # LLM 配置
-    llm_provider: str = "openai"
-    llm_model: str = "qwen3-max"
-    openai_api_key: str = ""
-    anthropic_api_key: str = ""
-    ollama_base_url: str = "http://localhost:11434"
-    ollama_model: str = "llama2"
-    qwen_api_key: str = ""
-    qwen_model: str = "qwen3.5-plus"
 
-    # 视觉模型配置
-    vision_model: str = "qwen3-vl-plus"  # 默认使用通义千问视觉模型
-    vision_api_key: str = ""  # 为空时使用 qwen_api_key
+class DatabaseSettings(BaseSettings):
+    """数据库配置"""
+    database_url: str = Field(default="", validation_alias="DATABASE_URL")
 
-    # 图像生成模型配置
-    imagegen_model: str = "wan2.6-t2i"  # 默认使用通义万相
-    imagegen_api_key: str = ""  # 为空时使用 qwen_api_key
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
-    # 向量数据库
-    vector_store_type: str = "chromadb"
-    chroma_host: str = "localhost"
-    chroma_port: int = 8000
 
-    # 向量化参数
-    search_top_k: int = 5
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
-    embedding_model_dir: str | None = None
-    chunk_size: int = 1000
-    chunk_overlap: int = 200
+class RedisSettings(BaseSettings):
+    """Redis 配置"""
+    redis_url: str = Field(default="redis://localhost:6379/0", validation_alias="REDIS_URL")
+    redis_max_connections: int = Field(default=10, validation_alias="REDIS_MAX_CONNECTIONS")
 
-    # Agent 参数
-    max_iterations: int = 20
-    temperature: float = 0.7
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
-    # 记忆配置
-    memory: MemorySettings = Field(default_factory=MemorySettings)
 
-    # 数据库配置
-    database_url: str = ""
+class LogSettings(BaseSettings):
+    """日志配置"""
+    log_dir: str = Field(default="./logs", validation_alias="LOG_DIR")
+    log_level: str = Field(default="", validation_alias="LOG_LEVEL")
 
-    # Redis 配置
-    redis_url: str = "redis://localhost:6379/0"
-    redis_max_connections: int = 10
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "extra": "ignore",
+    }
 
-    # 日志配置
-    log_dir: str = "./logs"
-    log_level: str = ""  # 为空时根据 app_env 自动设置：development=INFO, production=WARNING
 
-    # 对象存储配置
-    storage_type: str = "oss"  # minio 或 oss
+class LLMProviderSettings(BaseSettings):
+    """LLM 提供商基础配置"""
+    llm_provider: str = Field(default="openai", validation_alias="LLM_PROVIDER")
+    llm_model: str = Field(default="qwen3-max", validation_alias="LLM_MODEL")
+    temperature: float = Field(default=0.7, validation_alias="TEMPERATURE")
+    max_iterations: int = Field(default=20, validation_alias="MAX_ITERATIONS")
 
-    # MinIO 配置
-    minio_endpoint: str = "localhost:9000"
-    minio_access_key: str = ""
-    minio_secret_key: str = ""
-    minio_bucket: str = "digital-mind"
-    minio_secure: bool = False
 
-    # 阿里云 OSS 配置
-    oss_access_key_id: str = ""
-    oss_access_key_secret: str = ""
-    oss_bucket: str = ""
-    oss_endpoint: str = ""
-    oss_region: str = ""
+class OpenAISettings(BaseSettings):
+    """OpenAI 配置"""
+    openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
 
-    # LangSmith 追踪配置
+
+class AnthropicSettings(BaseSettings):
+    """Anthropic 配置"""
+    anthropic_api_key: str = Field(default="", validation_alias="ANTHROPIC_API_KEY")
+
+
+class OllamaSettings(BaseSettings):
+    """Ollama 配置"""
+    ollama_base_url: str = Field(default="http://localhost:11434", validation_alias="OLLAMA_BASE_URL")
+    ollama_model: str = Field(default="llama2", validation_alias="OLLAMA_MODEL")
+
+
+class QwenSettings(BaseSettings):
+    """阿里云通义千问配置"""
+    qwen_api_key: str = Field(default="", validation_alias="QWEN_API_KEY")
+    qwen_model: str = Field(default="qwen3.5-plus", validation_alias="QWEN_MODEL")
+
+
+class VisionSettings(BaseSettings):
+    """视觉模型配置"""
+    vision_model: str = Field(default="qwen3-vl-plus", validation_alias="VISION_MODEL")
+    vision_api_key: str = Field(default="", validation_alias="VISION_API_KEY")
+
+
+class ImageGenSettings(BaseSettings):
+    """图像生成模型配置"""
+    imagegen_model: str = Field(default="wan2.6-t2i", validation_alias="IMAGEN_MODEL")
+    imagegen_api_key: str = Field(default="", validation_alias="IMAGEN_API_KEY")
+
+
+class VectorStoreSettings(BaseSettings):
+    """向量数据库配置"""
+    vector_store_type: str = Field(default="chromadb", validation_alias="VECTOR_STORE_TYPE")
+    chroma_host: str = Field(default="localhost", validation_alias="CHROMA_HOST")
+    chroma_port: int = Field(default=8000, validation_alias="CHROMA_PORT")
+
+
+class EmbeddingSettings(BaseSettings):
+    """向量化配置"""
+    search_top_k: int = Field(default=5, validation_alias="SEARCH_TOP_K")
+    embedding_model: str = Field(default="sentence-transformers/all-MiniLM-L6-v2", validation_alias="EMBEDDING_MODEL")
+    embedding_model_dir: str | None = Field(default=None, validation_alias="EMBEDDING_MODEL_DIR")
+    chunk_size: int = Field(default=1000, validation_alias="CHUNK_SIZE")
+    chunk_overlap: int = Field(default=200, validation_alias="CHUNK_OVERLAP")
+
+
+class MinIOSettings(BaseSettings):
+    """MinIO 配置"""
+    minio_endpoint: str = Field(default="localhost:9000", validation_alias="MINIO_ENDPOINT")
+    minio_access_key: str = Field(default="", validation_alias="MINIO_ACCESS_KEY")
+    minio_secret_key: str = Field(default="", validation_alias="MINIO_SECRET_KEY")
+    minio_bucket: str = Field(default="digital-mind", validation_alias="MINIO_BUCKET")
+    minio_secure: bool = Field(default=False, validation_alias="MINIO_SECURE")
+
+
+class OSSSettings(BaseSettings):
+    """阿里云 OSS 配置"""
+    oss_access_key_id: str = Field(default="", validation_alias="OSS_ACCESS_KEY_ID")
+    oss_access_key_secret: str = Field(default="", validation_alias="OSS_ACCESS_KEY_SECRET")
+    oss_bucket: str = Field(default="", validation_alias="OSS_BUCKET")
+    oss_endpoint: str = Field(default="", validation_alias="OSS_ENDPOINT")
+    oss_region: str = Field(default="", validation_alias="OSS_REGION")
+
+
+class StorageSettings(BaseSettings):
+    """存储配置"""
+    storage_type: str = Field(default="oss", validation_alias="STORAGE_TYPE")
+    minio: MinIOSettings = Field(default_factory=MinIOSettings)
+    oss: OSSSettings = Field(default_factory=OSSSettings)
+
+
+class LangSmithSettings(BaseSettings):
+    """LangSmith 追踪配置"""
     langsmith_tracing: bool = Field(default=False, validation_alias="langchain_tracing_v2")
     langsmith_api_key: str | None = Field(default=None, validation_alias="langchain_api_key")
     langsmith_project: str = Field(default="digital-mind", validation_alias="langchain_project")
-    langsmith_endpoint: str = "https://api.smith.langchain.com"
+    langsmith_endpoint: str = Field(default="https://api.smith.langchain.com", validation_alias="LANGSMITH_ENDPOINT")
 
-    # ========== 沙箱配置 ==========
-    # 沙箱执行器类型
-    sandbox_executor_type: str = "opensandbox"  # docker | opensandbox | mock
 
-    # OpenSandbox 配置
-    opensandbox_domain: str = "localhost:8080"
-    opensandbox_api_key: str | None = None
-    opensandbox_image: str = "opensandbox/agent-sandbox:latest"
-    opensandbox_timeout: int = 300
+class OpenSandboxSettings(BaseSettings):
+    """OpenSandbox 配置"""
+    opensandbox_domain: str = Field(default="localhost:8080", validation_alias="OPENSANDBOX_DOMAIN")
+    opensandbox_api_key: str | None = Field(default=None, validation_alias="OPENSANDBOX_API_KEY")
+    opensandbox_image: str = Field(default="opensandbox/agent-sandbox:latest", validation_alias="OPENSANDBOX_IMAGE")
+    opensandbox_timeout: int = Field(default=300, validation_alias="OPENSANDBOX_TIMEOUT")
 
-    # 沙箱资源限制
-    sandbox_max_containers: int = 50
-    sandbox_max_concurrent_executions: int = 20
-    sandbox_pool_min_size: int = 0  # 默认为0，按需创建
-    sandbox_pool_max_size: int = 10
 
-    # 搜索工具 API Keys
+class SandboxSettings(BaseSettings):
+    """沙箱配置"""
+    sandbox_executor_type: str = Field(default="opensandbox", validation_alias="SANDBOX_EXECUTOR_TYPE")
+    opensandbox: OpenSandboxSettings = Field(default_factory=OpenSandboxSettings)
+    sandbox_max_containers: int = Field(default=50, validation_alias="SANDBOX_MAX_CONTAINERS")
+    sandbox_max_concurrent_executions: int = Field(default=20, validation_alias="SANDBOX_MAX_CONCURRENT_EXECUTIONS")
+    sandbox_pool_min_size: int = Field(default=0, validation_alias="SANDBOX_POOL_MIN_SIZE")
+    sandbox_pool_max_size: int = Field(default=10, validation_alias="SANDBOX_POOL_MAX_SIZE")
+
+
+class SearchToolSettings(BaseSettings):
+    """搜索工具 API 配置"""
     serpapi_key: str = ""
     exa_api_key: str = ""
     you_api_key: str = ""
     tavily_api_key: str = ""
 
+
+class Settings(BaseSettings):
+    """统一配置入口"""
+    app: AppSettings = Field(default_factory=AppSettings)
+    database: DatabaseSettings = Field(default_factory=DatabaseSettings)
+    redis: RedisSettings = Field(default_factory=RedisSettings)
+    log: LogSettings = Field(default_factory=LogSettings)
+
+    llm: LLMProviderSettings = Field(default_factory=LLMProviderSettings)
+    openai: OpenAISettings = Field(default_factory=OpenAISettings)
+    anthropic: AnthropicSettings = Field(default_factory=AnthropicSettings)
+    ollama: OllamaSettings = Field(default_factory=OllamaSettings)
+    qwen: QwenSettings = Field(default_factory=QwenSettings)
+    vision: VisionSettings = Field(default_factory=VisionSettings)
+    imagegen: ImageGenSettings = Field(default_factory=ImageGenSettings)
+
+    vector_store: VectorStoreSettings = Field(default_factory=VectorStoreSettings)
+    embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
+
+    storage: StorageSettings = Field(default_factory=StorageSettings)
+    langsmith: LangSmithSettings = Field(default_factory=LangSmithSettings)
+    sandbox: SandboxSettings = Field(default_factory=SandboxSettings)
+    search_tools: SearchToolSettings = Field(default_factory=SearchToolSettings)
+
+    memory: MemorySettings = Field(default_factory=MemorySettings)
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",
         "case_sensitive": False,
-        "extra": "ignore"
+        "extra": "ignore",
+        "env_nested_delimiter": "__",
     }
 
 

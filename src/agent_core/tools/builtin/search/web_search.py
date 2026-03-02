@@ -54,7 +54,7 @@ DO NOT use for: Getting direct answers (use search_tavily) or full content (use 
     API_URL = "https://serpapi.com/search"
 
     def __init__(self):
-        self.api_key = get_settings().serpapi_key
+        self.api_key = get_settings().search_tools.serpapi_key
         self.cache = SimpleCache(ttl=3600)
 
     async def execute(

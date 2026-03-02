@@ -81,13 +81,14 @@ def get_oss_storage() -> OSSStorage | None:
     if _oss_storage is None:
         from src._infrastructure.config import get_settings
         settings = get_settings()
-        if not settings.oss_access_key_id or not settings.oss_bucket:
+        oss_settings = settings.storage.oss
+        if not oss_settings.oss_access_key_id or not oss_settings.oss_bucket:
             return None
         _oss_storage = OSSStorage(
-            access_key_id=settings.oss_access_key_id,
-            access_key_secret=settings.oss_access_key_secret,
-            bucket=settings.oss_bucket,
-            endpoint=settings.oss_endpoint,
-            region=settings.oss_region,
+            access_key_id=oss_settings.oss_access_key_id,
+            access_key_secret=oss_settings.oss_access_key_secret,
+            bucket=oss_settings.oss_bucket,
+            endpoint=oss_settings.oss_endpoint,
+            region=oss_settings.oss_region,
         )
     return _oss_storage

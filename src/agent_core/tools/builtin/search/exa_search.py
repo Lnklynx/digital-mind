@@ -84,7 +84,7 @@ This tool uses Exa API which has usage-based pricing."""
     API_URL = "https://api.exa.ai/search"
 
     def __init__(self):
-        self.api_key = get_settings().exa_api_key
+        self.api_key = get_settings().search_tools.exa_api_key
         self.cache = SimpleCache(ttl=3600)
 
     async def execute(

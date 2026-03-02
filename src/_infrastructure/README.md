@@ -51,6 +51,7 @@ _infrastructure/
 #### Database
 
 **核心类**：
+
 - `Base`：SQLAlchemy 声明式基类
 - `async_session`：异步会话上下文管理器
 - `get_async_session`：获取异步会话（依赖注入）
@@ -59,6 +60,7 @@ _infrastructure/
 #### LLM
 
 **核心类**：
+
 - `ModelClient`：LLM 客户端（统一接口）
 - `Provider`：Provider 抽象基类
 - 具体 Provider：OpenAIProvider, AnthropicProvider, etc.
@@ -66,6 +68,7 @@ _infrastructure/
 #### Event
 
 **核心类**：
+
 - `EventBus`：事件总线（发布/订阅）
 - `EventService`：事件服务（高级封装）
 - `EventType`：事件类型枚举
@@ -74,6 +77,7 @@ _infrastructure/
 #### Storage
 
 **核心类**：
+
 - `ObjectStorage`：对象存储接口
 - `MinIOStorage`：MinIO 实现
 - `OSSStorage`：阿里云 OSS 实现
@@ -111,9 +115,11 @@ from src._infrastructure.embedding import EmbeddingService
 ## 依赖关系
 
 ### 内部依赖
+
 - `_shared`：共享工具和类型
 
 ### 外部依赖
+
 - `sqlalchemy`：ORM 框架
 - `asyncpg`：PostgreSQL 异步驱动
 - `openai`：OpenAI SDK
@@ -156,6 +162,7 @@ await event_bus.publish(
     data={"task_id": "task-123"},
 )
 
+
 # 订阅事件
 @event_bus.subscribe(EventType.TASK_CREATED)
 async def on_task_created(event):
@@ -192,13 +199,16 @@ data = await storage.download(
 环境变量：
 
 **Database**:
+
 - `DATABASE_URL`：PostgreSQL 连接字符串
 
 **LLM**:
+
 - `OPENAI_API_KEY`：OpenAI API 密钥
 - `ANTHROPIC_API_KEY`：Anthropic API 密钥
 
 **Storage**:
+
 - `MINIO_ENDPOINT`：MinIO 端点
 - `MINIO_ACCESS_KEY`：MinIO 访问密钥
 - `MINIO_SECRET_KEY`：MinIO 密钥
@@ -217,6 +227,7 @@ data = await storage.download(
 ### 事件总线的作用
 
 事件总线实现了模块间的松耦合通信：
+
 - 模块不需要直接依赖其他模块
 - 通过事件进行异步通信
 - 易于扩展和维护
