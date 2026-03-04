@@ -86,9 +86,9 @@ class ModelClient:
             raise
 
     async def stream_chat(
-        self,
-        request: LLMRequest,
-        on_chunk: StreamCallback | None = None,
+            self,
+            request: LLMRequest,
+            on_chunk: StreamCallback | None = None,
     ) -> LLMResponse:
         """流式对话接口（带回调）
 
@@ -108,18 +108,17 @@ class ModelClient:
         accumulated_content = ""
         tool_calls_buffer: dict[str, dict] = {}
         reasoning_content = ""
+        index_to_id: dict[int, str] = {}
 
         try:
             instance = await model_broker._get_instance(model)
-            logger.info(f"获取模型实例: {type(instance)}")
             if not isinstance(instance, BaseLLM):
                 raise TypeError(f"Model {model} does not support streaming")
 
             async for raw_chunk in instance.stream(request):
                 chunk_data = self._parse_stream_chunk(
-                    raw_chunk, tool_calls_buffer
+                    raw_chunk, tool_calls_buffer, index_to_id
                 )
-
                 if on_chunk and chunk_data:
                     await on_chunk(chunk_data)
 
@@ -141,14 +140,18 @@ class ModelClient:
             self._record_metrics(model, "stream_chat", 0, False)
             raise
 
+    @staticmethod
     def _parse_stream_chunk(
-        self, raw_chunk: str, tool_calls_buffer: dict[str, dict]
+            raw_chunk: str,
+            tool_calls_buffer: dict[str, dict],
+            index_to_id: dict[int, str],
     ) -> dict:
         """解析流式 chunk
 
         Args:
             raw_chunk: 原始 chunk 字符串
-            tool_calls_buffer: 工具调用缓冲
+            tool_calls_buffer: 工具调用缓冲（调用方持有，跨 chunk 累积）
+            index_to_id: index→id 映射（调用方持有，跨 chunk 累积）
 
         Returns:
             解析后的 chunk 数据
@@ -162,6 +165,13 @@ class ModelClient:
         content = delta.get("content")
         reasoning = delta.get("reasoning_content")
 
+        # DashScope 原生格式可能返回 [{"text": "..."}]，统一为字符串
+        if isinstance(content, list):
+            content = "".join(
+                item.get("text", "") if isinstance(item, dict) else str(item)
+                for item in content
+            )
+
         if reasoning:
             return {"type": "reasoning", "content": reasoning}
 
@@ -171,7 +181,14 @@ class ModelClient:
         tool_call = delta.get("tool_calls")
         if tool_call:
             for tc in tool_call:
+                tc_index = tc.get("index", 0)
                 tc_id = tc.get("id")
+
+                if tc_id:
+                    index_to_id[tc_index] = tc_id
+                else:
+                    tc_id = index_to_id.get(tc_index)
+
                 if not tc_id:
                     continue
 
@@ -182,27 +199,34 @@ class ModelClient:
                         "arguments": "",
                     }
 
-                if tc.get("function"):
-                    if tc["function"].get("name"):
-                        tool_calls_buffer[tc_id]["name"] = tc["function"]["name"]
-                    if tc["function"].get("arguments"):
-                        tool_calls_buffer[tc_id]["arguments"] += tc["function"][
-                            "arguments"
-                        ]
+                func = tc.get("function", {})
+                is_new = False
 
-                if tc.get("type") == "function":
+                if func.get("name"):
+                    tool_calls_buffer[tc_id]["name"] = func["name"]
+                    is_new = True
+
+                if func.get("arguments"):
+                    tool_calls_buffer[tc_id]["arguments"] += func["arguments"]
+
+                # 首次出现 name 时返回 tool_call_start（附带可能同时到来的 arguments）
+                if is_new:
+                    return {
+                        "type": "tool_call_start",
+                        "tool_call_id": tc_id,
+                        "tool_name": func["name"],
+                    }
+                if func.get("arguments"):
                     return {
                         "type": "tool_call_args",
                         "tool_call_id": tc_id,
-                        "arguments": tc["function"].get("arguments", ""),
+                        "arguments": tool_calls_buffer[tc_id]["arguments"],
                     }
-
-            return {"type": "tool_call_start", "tool_call_id": tc_id}
 
         return {}
 
     def _build_tool_calls(
-        self, tool_calls_buffer: dict[str, dict]
+            self, tool_calls_buffer: dict[str, dict]
     ) -> list:
         """从 buffer 构建 ToolCall 列表"""
         from src._shared.domain import ToolCall

@@ -127,16 +127,17 @@ class OpenAILLM(BaseLLM):
             chunk_data = {}
             if delta.content:
                 chunk_data["content"] = delta.content
-            if delta.reasoning_content:
+            if hasattr(delta, "reasoning_content") and delta.reasoning_content:
                 chunk_data["reasoning_content"] = delta.reasoning_content
             if delta.tool_calls:
                 chunk_data["tool_calls"] = [
                     {
+                        "index": tc.index,
                         "id": tc.id,
                         "type": tc.type,
                         "function": {
-                            "name": tc.function.name,
-                            "arguments": tc.function.arguments
+                            "name": tc.function.name if tc.function else None,
+                            "arguments": tc.function.arguments if tc.function else None
                         }
                     }
                     for tc in delta.tool_calls

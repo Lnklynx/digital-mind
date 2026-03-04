@@ -48,6 +48,78 @@ class QwenLLM(BaseLLM):
             except ImportError:
                 raise ImportError("dashscope not installed. Install with: pip install dashscope")
 
+    def _convert_to_openai_format(self, messages: list[dict]) -> list[dict]:
+        """将 DashScope 格式的消息转换为 OpenAI 兼容格式
+
+        保留 tool_calls（assistant 消息）和 tool_call_id（tool 消息）等关键字段，
+        确保多轮工具调用对话格式符合 API 要求。
+        """
+        openai_messages = []
+        for msg in messages:
+            role = msg.get("role", "user")
+            content = msg.get("content")
+
+            converted = {"role": role}
+
+            if isinstance(content, list):
+                converted["content"] = content
+            elif isinstance(content, str):
+                converted["content"] = content
+            else:
+                converted["content"] = str(content) if content else ""
+
+            if role == "assistant" and "tool_calls" in msg:
+                converted["tool_calls"] = msg["tool_calls"]
+
+            if role == "tool" and "tool_call_id" in msg:
+                converted["tool_call_id"] = msg["tool_call_id"]
+
+            openai_messages.append(converted)
+
+        return openai_messages
+
+    def _build_http_payload(self, request: LLMRequest, stream: bool) -> tuple[dict, dict]:
+        """构建 OpenAI 兼容格式的 HTTP 请求 payload 和 headers
+
+        Returns:
+            (payload, headers)
+        """
+        formatted_messages = self._prepare_messages_with_cache(request.messages)
+        openai_messages = self._convert_to_openai_format(formatted_messages)
+
+        payload: dict = {
+            "model": self.model,
+            "messages": openai_messages,
+            "stream": stream,
+        }
+
+        if request.temperature is not None:
+            payload["temperature"] = request.temperature
+        if request.max_tokens:
+            payload["max_tokens"] = request.max_tokens
+        if request.top_p:
+            payload["top_p"] = request.top_p
+        if request.tools:
+            payload["tools"] = request.tools
+            if request.tool_choice:
+                payload["tool_choice"] = request.tool_choice
+        if self.enable_thinking:
+            payload["extra_body"] = {"enable_thinking": True}
+
+        for key, value in request.extra_params.items():
+            if key not in payload and key not in ["extra_body"]:
+                if key == "extra_params":
+                    payload.update(value)
+                else:
+                    payload[key] = value
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+
+        return payload, headers
+
     async def _chat(self, request: LLMRequest) -> LLMResponse:
         """异步调用千问 API"""
         if self.use_http:
@@ -66,6 +138,7 @@ class QwenLLM(BaseLLM):
 
     async def _stream_via_sdk(self, request: LLMRequest) -> AsyncIterator[str]:
         """通过DashScope SDK异步流式访问"""
+        import json
         from dashscope import AioGeneration
 
         # 自动应用缓存策略（对业务层透明）
@@ -91,101 +164,90 @@ class QwenLLM(BaseLLM):
 
         responses = await AioGeneration.call(**kwargs)
 
-        reasoning_header_shown = False
-        answer_header_shown = False
-
         async for response in responses:
             if response.status_code == 200:
                 message = response.output.choices[0].message
 
+                chunk_data = {}
+
                 # 处理思考内容
                 reasoning_content = message.get("reasoning_content", "")
                 if reasoning_content:
-                    if not reasoning_header_shown:
-                        yield "\n" + "=" * 20 + "思考过程" + "=" * 20 + "\n"
-                        reasoning_header_shown = True
-                    yield reasoning_content
+                    chunk_data["reasoning_content"] = reasoning_content
 
                 # 处理回复内容
                 content = message.get("content", "")
                 if content:
-                    if not answer_header_shown:
-                        yield "\n" + "=" * 20 + "完整回复" + "=" * 20 + "\n"
-                        answer_header_shown = True
-                    yield content
+                    chunk_data["content"] = content
+
+                # 处理工具调用
+                tool_calls = message.get("tool_calls")
+                if tool_calls:
+                    chunk_data["tool_calls"] = tool_calls
+
+                if chunk_data:
+                    yield json.dumps({"delta": chunk_data})
             else:
                 raise RuntimeError(f"Qwen streaming error: {response.message}")
 
     async def _stream_via_http(self, request: LLMRequest) -> AsyncIterator[str]:
-        """通过HTTP异步流式访问 (SSE)"""
-        # 自动应用缓存策略（对业务层透明）
-        formatted_messages = self._prepare_messages_with_cache(request.messages)
-
-        payload = {
-            "model": self.model,
-            "input": {
-                "messages": formatted_messages
-            },
-            "parameters": {
-                "temperature": request.temperature,
-                "enable_thinking": self.enable_thinking,  # 深度思考支持
-            }
-        }
-
-        if request.tools:
-            payload["parameters"]["tools"] = request.tools
-        if request.tool_choice:
-            payload["parameters"]["tool_choice"] = request.tool_choice
-        if request.max_tokens:
-            payload["parameters"]["max_tokens"] = request.max_tokens
-        if request.top_p:
-            payload["parameters"]["top_p"] = request.top_p
-
-        for key, value in request.extra_params.items():
-            if key not in ["tools", "tool_choice", "max_tokens", "top_p", "temperature", "enable_thinking"]:
-                payload["parameters"][key] = value
-
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json"
-        }
-
-        reasoning_header_shown = False
-        answer_header_shown = False
+        """通过HTTP流式访问 - OpenAI 兼容格式"""
+        payload, headers = self._build_http_payload(request, stream=True)
 
         try:
             async with self.client.stream("POST", self.api_url, json=payload, headers=headers) as response:
                 response.raise_for_status()
+
                 async for line in response.aiter_lines():
-                    if not line or not line.startswith("data: "):
+                    # 跳过空行
+                    if not line:
                         continue
 
-                    try:
-                        chunk_data = json.loads(line[6:])
-                        if chunk_data.get("event") == "[DONE]":
+                    # 处理 SSE 格式
+                    if line.startswith("data: "):
+                        json_str = line[6:]
+                        if json_str.strip() == "[DONE]":
                             break
 
-                        output = chunk_data.get("output", {})
-                        if "choices" in output and output["choices"]:
-                            message = output["choices"][0].get("message", {})
+                        try:
+                            chunk_data = json.loads(json_str)
 
-                            # 处理思考内容
-                            reasoning_content = message.get("reasoning_content", "")
-                            if reasoning_content:
-                                if not reasoning_header_shown:
-                                    yield "\n" + "=" * 20 + "思考过程" + "=" * 20 + "\n"
-                                    reasoning_header_shown = True
-                                yield reasoning_content
+                            # 检查流内错误响应
+                            if "error" in chunk_data:
+                                error_msg = chunk_data["error"].get("message", str(chunk_data["error"]))
+                                logger.error(f"[Qwen HTTP Stream] API 返回错误: {error_msg}")
+                                raise RuntimeError(f"Qwen API stream error: {error_msg}")
 
-                            # 处理回复内容
-                            content = message.get("content", "")
-                            if content:
-                                if not answer_header_shown:
-                                    yield "\n" + "=" * 20 + "完整回复" + "=" * 20 + "\n"
-                                    answer_header_shown = True
-                                yield content
-                    except (json.JSONDecodeError, KeyError):
-                        continue
+                            # OpenAI 兼容格式解析
+                            if "choices" in chunk_data and chunk_data["choices"]:
+                                delta = chunk_data["choices"][0].get("delta", {})
+
+                                content = delta.get("content")
+                                reasoning = delta.get("reasoning_content")
+                                tool_calls = delta.get("tool_calls")
+
+                                # DashScope 原生格式可能返回 [{"text": "..."}]，统一为字符串
+                                if isinstance(content, list):
+                                    content = "".join(
+                                        item.get("text", "") if isinstance(item, dict) else str(item)
+                                        for item in content
+                                    )
+
+                                stream_data = {}
+                                if reasoning:
+                                    stream_data["reasoning_content"] = reasoning
+                                if content:
+                                    stream_data["content"] = content
+                                if tool_calls:
+                                    stream_data["tool_calls"] = tool_calls
+
+                                if stream_data:
+                                    yield json.dumps({"delta": stream_data})
+
+                        except (json.JSONDecodeError, KeyError) as e:
+                            logger.warning(f"解析 SSE 数据失败: {e}")
+                            continue
+
         except httpx.HTTPStatusError as e:
             try:
                 error_data = e.response.json()
@@ -195,57 +257,33 @@ class QwenLLM(BaseLLM):
             raise RuntimeError(f"Qwen API error: {error_msg}")
 
     async def _chat_via_http(self, request: LLMRequest) -> LLMResponse:
-        """通过HTTP直接访问DashScope API"""
-        # 自动应用缓存策略（对业务层透明）
-        formatted_messages = self._prepare_messages_with_cache(request.messages)
-
-        payload = {
-            "model": self.model,
-            "input": {
-                "messages": formatted_messages
-            },
-            "parameters": {
-                "temperature": request.temperature,
-                "enable_thinking": self.enable_thinking,  # 深度思考支持
-            }
-        }
-
-        if request.tools:
-            payload["parameters"]["tools"] = request.tools
-        if request.tool_choice:
-            payload["parameters"]["tool_choice"] = request.tool_choice
-        if request.max_tokens:
-            payload["parameters"]["max_tokens"] = request.max_tokens
-        if request.top_p:
-            payload["parameters"]["top_p"] = request.top_p
-
-        for key, value in request.extra_params.items():
-            if key not in ["tools", "tool_choice", "max_tokens", "top_p", "temperature", "enable_thinking"]:
-                payload["parameters"][key] = value
-
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json"
-        }
+        """通过HTTP直接访问DashScope API - OpenAI 兼容格式"""
+        payload, headers = self._build_http_payload(request, stream=False)
 
         try:
-            logger.info(f"[Qwen HTTP] 请求参数 | payload={json.dumps(payload, ensure_ascii=False)}")
+            logger.info(f"[Qwen HTTP] 请求参数 | payload={json.dumps(payload, ensure_ascii=False)[:500]}")
             response = await self.client.post(self.api_url, json=payload, headers=headers)
             response.raise_for_status()
             result = response.json()
-            logger.info(f"[Qwen HTTP] 响应内容 | result={json.dumps(result, ensure_ascii=False)}")
+            logger.info(f"[Qwen HTTP] 响应内容 | result={json.dumps(result, ensure_ascii=False)[:500]}")
 
-            output = result.get("output", {})
+            # OpenAI 兼容格式响应解析
             tool_calls = []
+            content = ""
+            reasoning_content = None
 
-            reasoning_content = ""
-            if "choices" in output and output["choices"]:
-                message = output["choices"][0].get("message", {})
+            if "choices" in result and result["choices"]:
+                message = result["choices"][0].get("message", {})
                 content = message.get("content", "")
-                # ToDo 多模态模型返回content为数组
-                if self.model == 'qwen3.5-plus' and content:
-                    content = content[0].get("text", "")
-                reasoning_content = message.get("reasoning_content", "") or None  # 获取思考内容，转换为 None 如果为空
+
+                # 处理 content 为数组的情况
+                if isinstance(content, list):
+                    content = "".join(
+                        item.get("text", "") if isinstance(item, dict) else str(item)
+                        for item in content
+                    )
+
+                reasoning_content = message.get("reasoning_content", "") or None
 
                 if "tool_calls" in message:
                     for tc in message["tool_calls"]:
@@ -261,15 +299,13 @@ class QwenLLM(BaseLLM):
                             ))
                         except Exception:
                             continue
-            elif "text" in output:
-                content = output["text"]
             else:
                 raise RuntimeError(f"Qwen API error: Invalid response format: {result}")
 
             usage = None
             if "usage" in result:
                 u = result["usage"]
-                # 解析缓存信息（在 prompt_tokens_details 中）
+                # 解析缓存信息
                 cached = 0
                 cache_creation = 0
                 if "prompt_tokens_details" in u:
@@ -278,8 +314,8 @@ class QwenLLM(BaseLLM):
                     cache_creation = details.get("cache_creation_input_tokens", 0)
 
                 usage = TokenUsage(
-                    prompt_tokens=u.get("input_tokens", 0),
-                    completion_tokens=u.get("output_tokens", 0),
+                    prompt_tokens=u.get("prompt_tokens", 0),
+                    completion_tokens=u.get("completion_tokens", 0),
                     total_tokens=u.get("total_tokens", 0),
                     cached_tokens=cached,
                     cache_creation_tokens=cache_creation
