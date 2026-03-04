@@ -35,17 +35,9 @@ class WebSocketSubscriber(EventSubscriber):
                 }
             }
 
-            count = await self._ws_manager.broadcast_to_conversation(
+            await self._ws_manager.broadcast_to_conversation(
                 conversation_id, ws_message
             )
-
-            if count > 0:
-                logger.info(
-                    f"事件转发 | task_id: {event.task_id}, "
-                    f"event_type: {event.event_type}, "
-                    f"conversation_id: {conversation_id}, "
-                    f"recipients: {count}"
-                )
         except Exception as e:
             logger.error(
                 f"事件转发失败 | task_id: {event.task_id}, "

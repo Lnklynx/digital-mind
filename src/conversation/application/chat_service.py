@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from src._interfaces.api.schemas.request import ChatRequest
 from src._shared.domain import ChatMessage
 from src._shared.utils.logger import get_logger
-from src.agent_core.agent import Agent
+from src.agent_core.agent import Agent, AgentTask
 from src.agent_core.agent.infrastructure.persistence import agent_config_repo
 from src.conversation.domain import TaskStatus
 from src._infrastructure.event import EventType, TaskEvent, UserMessageData
@@ -141,11 +141,11 @@ class ChatService:
             await self._update_task_status(task_id, TaskStatus.RUNNING)
 
             # 4. 准备任务
+            # 注意：用户消息已在步骤2中持久化，历史中已包含该消息
             messages = await self._get_conversation_history(conversation_id)
-            agent_task = self._prepare_agent_task(
+            agent_task = AgentTask.create(
                 task_id=task_id,
                 conversation_id=conversation_id,
-                user_input=enriched_input,
                 messages=messages,
                 enable_streaming=enable_streaming,
             )
@@ -374,47 +374,6 @@ class ChatService:
                 exc_info=True,
             )
             return []
-
-    def _prepare_agent_task(
-            self,
-            task_id: str,
-            conversation_id: str,
-            user_input: str,
-            messages: list,
-            enable_streaming: bool = False,
-    ):
-        """准备Agent任务
-
-        附件信息已嵌入到用户消息中（通过 _build_enriched_user_input），
-        随消息历史自然流转，无需从 task.extra 动态构建。
-
-        Args:
-            task_id: 任务ID
-            conversation_id: 会话ID
-            user_input: 包含附件信息的用户输入（如果为空，说明消息已在历史中）
-            messages: 消息历史
-            enable_streaming: 是否启用流式输出
-
-        Returns:
-            AgentTask实例
-        """
-        from src.agent_core.agent.domain.task import AgentTask
-
-        if user_input:
-            user_message = ChatMessage.user(user_input)
-            all_messages = messages + [user_message]
-        else:
-            all_messages = messages
-
-        task = AgentTask.create(
-            task_id=task_id,
-            conversation_id=conversation_id,
-            messages=all_messages,
-            user_input=user_input,
-            metadata={"stream": enable_streaming},
-        )
-
-        return task
 
     async def _handle_agent_result(
             self,
