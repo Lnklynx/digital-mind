@@ -21,9 +21,6 @@ class AgentTask:
     # 消息历史
     messages: list[ChatMessage]
 
-    # 用户输入
-    user_input: str
-
     # 执行配置（可选）
     scope: dict[str, Any] = field(default_factory=dict)
 
@@ -32,6 +29,9 @@ class AgentTask:
 
     # 迭代计数
     iteration_count: int = 0
+
+    # 流式输出配置（优先级高于 Agent 配置）
+    enable_streaming: bool = False
 
     # 元数据
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -42,7 +42,7 @@ class AgentTask:
         task_id: str,
         conversation_id: str,
         messages: list[ChatMessage],
-        user_input: str,
+        enable_streaming: bool = False,
         **kwargs
     ) -> "AgentTask":
         """创建任务实例
@@ -51,7 +51,7 @@ class AgentTask:
             task_id: 任务ID
             conversation_id: 会话ID
             messages: 消息历史
-            user_input: 用户输入
+            enable_streaming: 是否启用流式输出
             **kwargs: 其他参数
 
         Returns:
@@ -61,6 +61,6 @@ class AgentTask:
             task_id=task_id,
             conversation_id=conversation_id,
             messages=messages,
-            user_input=user_input,
+            enable_streaming=enable_streaming,
             **kwargs
         )

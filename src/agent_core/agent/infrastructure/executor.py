@@ -47,9 +47,9 @@ class AgentExecutor:
 
         logger.info(f"AgentExecutor开始执行任务: {task.task_id}")
 
-        # 获取流式配置（从 task metadata 或 Agent 配置）
-        enable_streaming = task.metadata.get("stream", self._config.features.enable_streaming)
-        logger.info(f"流式配置 | task_id: {task.task_id}, task.metadata: {task.metadata}, enable_streaming: {enable_streaming}")
+        # 获取流式配置（task 字段优先级高于 Agent 配置）
+        enable_streaming = task.enable_streaming or self._config.features.enable_streaming
+        logger.info(f"流式配置 | task_id: {task.task_id}, task.enable_streaming: {task.enable_streaming}, enable_streaming: {enable_streaming}")
 
         # 构建 Prompt 缓存（局部变量，生命周期 = 本次执行）
         user_id = user_info.get().user_id
